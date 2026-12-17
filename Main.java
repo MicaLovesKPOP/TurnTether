@@ -45,7 +45,6 @@ public final class Main extends Activity {
     }
     public void onCreate(Bundle b){
         super.onCreate(b);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         page=new WebView(this);
         page.setBackgroundColor(0xff000000);
         setContentView(page);
