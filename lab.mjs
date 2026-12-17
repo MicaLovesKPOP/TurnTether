@@ -1,5 +1,6 @@
 // TurnTether: two actual protocol clients, disposable server and offline Responses fixture.
 // Node 24. No package install. Run: node lab.mjs <absolute-path-to-codex>
+import { ledger } from "./delivery.mjs";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
@@ -148,48 +149,6 @@ async function open(name, observer) {
   };
 }
 const input = (text) => [{ type: "text", text, text_elements: [] }];
-// Use a single private, account-scoped directory per host. Never retry an
-// uncertain write automatically: a repeated queue/add can create two jobs.
-function ledger(dir) {
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  return async (client, q, history) => {
-    assert.match(q.clientUserMessageId, /^[0-9a-f-]{36}$/);
-    const key = q.clientUserMessageId;
-    const name = path.join(dir, key);
-    const fingerprint = createHash("sha256")
-      .update(JSON.stringify(q))
-      .digest("hex");
-    try {
-      fs.writeFileSync(name, fingerprint, {
-        flag: "wx",
-        flush: true,
-        mode: 0o600,
-      });
-    } catch (e) {
-      if (e.code !== "EEXIST") throw e;
-      if (fs.readFileSync(name, "utf8") !== fingerprint)
-        throw Error("message ID conflict");
-      const pending = await client.call("thread/queue/list", {
-        threadId: q.threadId,
-      });
-      const match = pending.data.filter((x) => x.clientUserMessageId === key);
-      if (match.length > 1) throw Error("duplicate in server queue");
-      if (match.length === 1) return "queued";
-      const turns = await history(client);
-      if (
-        turns.some((t) =>
-          t.items.some(
-            (item) => item.type === "userMessage" && item.clientId === key,
-          ),
-        )
-      )
-        return "recorded";
-      return "uncertain";
-    }
-    await client.call("thread/queue/add", q);
-    return "submitted";
-  };
-}
 // Single observer per thread. Gap or restart requires history hydration.
 function buffer(threadId) {
   const events = [];
@@ -388,7 +347,7 @@ async function run() {
   };
   const dir = path.join(root, "receipts");
   // Deliberately discard the reply by closing after the server committed.
-  const lost = ledger(dir)(mobile, q, history).catch(() => null);
+  const lost = ledger(dir)(mobile, q).catch(() => null);
   await until(async () => (await queue(main)).length === 1);
   const queued = (await queue(main))[0];
   if (process.argv.includes("--duplicate-probe")) {
@@ -409,9 +368,9 @@ async function run() {
   log("reconnecting while active");
   const back = await join("labRejoin");
   const recovered = ledger(dir);
-  assert.equal(await recovered(back, q, history), "queued");
+  assert.equal(await recovered(back, q), "queued");
   await assert.rejects(
-    recovered(back, { ...q, input: input("DIFFERENT") }, history),
+    recovered(back, { ...q, input: input("DIFFERENT") }),
     /ID conflict/,
   );
   assert.equal((await queue(main)).length, 1);
@@ -471,7 +430,7 @@ async function run() {
   const a = await history(main),
     b = await history(back);
   assert.deepEqual(a, b);
-  assert.equal(await recovered(back, q, history), "recorded");
+  assert.equal(await recovered(back, q), "recorded");
   assert.equal(a.length, 2);
   assert.equal(requests.filter((x) => x.includes("LAB_NEXT")).length, 1);
   assert.equal(a[0].status, "completed");

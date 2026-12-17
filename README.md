@@ -1,8 +1,14 @@
-# TurnTether protocol proof of concept
+# TurnTether
+
+Follow and steer a running Codex conversation across devices. The current proof of concept tests the protocol with a simulated phone and a local model fixture.
 
 Tested 17 December 2026 on Windows, Node 24.19.0, Desktop 26.1212.5555.0 and its bundled Codex 0.178.0-alpha.5. This is a disposable test harness. No phone UI or permanent service is installed.
 
-## Run
+## Test delivery recovery
+
+Run `node --test delivery.test.mjs` with Node 24. No account or Codex installation is needed for these unit tests. Keep `delivery.mjs` beside `lab.mjs`.
+
+## Run the protocol lab
 
 Use Node 24 on Windows. From this folder, pass the absolute path of the Desktop installation's resources/codex.exe as the first argument. The PowerShell example uses the executable of a running bundled Codex process. It leaves the running process alone.
 
@@ -54,7 +60,7 @@ All five exited 0 with three turns and matching history. Trial 1 probed duplicat
 1. Keep one server as the sole writer. The running Desktop server used private stdio. Its managed socket was unavailable. The installed Desktop build contains a WebSocket URL option, but connecting the real GUI to a shared server remains unverified. Never change the current process or persist a global override.
 2. Subscribe after the thread is persisted. An early attempt to resume an empty thread failed because there was no stored rollout. In this experiment a separate observer joined after the first request began and before the fixture released the first delta. A production integration should capture events from the first connection. Late observer attachment cannot recover earlier deltas through this buffer.
 3. Enforce expectedTurnId on steering. A successful steer can preempt model generation within the turn. Use the native queue to wait for completion. Never infer completion from an empty queue alone.
-4. Give each user action a stable ID before transmission. Raw queue/add accepted two records with the same clientUserMessageId. The exclusive local claim file prevents a second submission from the same ledger. Reconcile queue clientUserMessageId and historical userMessage.clientId. Preserve uncertain status without resending. Test code checks one page and fails closed on a miss. Production needs pagination, durable per-account storage, retention, concurrent request tests and process-crash recovery.
+4. Give each user action a stable ID before transmission. Raw queue/add accepted two records with the same clientUserMessageId. The exclusive local claim file prevents a second submission from the same ledger. Reconcile queue clientUserMessageId and historical userMessage.clientId. Preserve uncertain status without resending. Recovery scans up to 100 pages of 25 entries per endpoint and stops on invalid or repeated cursors. Keep the same request body and private claim directory across retries. A recorded receipt means the user message exists, not that the work succeeded. Production still needs retention and process-crash tests.
 5. The observer retains 512 deltas in memory. Treat an epoch change or cursor gap as requiring authoritative history. Missing partial output may require waiting for item completion. Never assume a complete transcript after a gap.
 
 ## Remaining qualification
