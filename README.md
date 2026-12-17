@@ -2,7 +2,7 @@
 
 TurnTether lets you read Codex conversations on Android and reply from your phone when your Windows PC is online. Leave your existing VPN or ad blocker running. By default both devices connect out to ntfy.sh. You can also [choose private routes and automatic fallback](android.md#connection-order).
 
-**[AGPL-3.0-or-later](#license)** · **Android · 0.5.0-preview** · [Build and pair](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Contribute](CONTRIBUTING.md)
+**[AGPL-3.0-or-later](#license)** · **Android · 0.5.0-preview** · [Build and pair](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
 
 - Reopen a recent conversation from the encrypted phone cache. Scroll up for earlier messages and distinguish progress updates from final answers.
 - Choose a model and a supported thinking level for a new message. Recover unfinished drafts after switching apps.
@@ -16,6 +16,7 @@ TurnTether lets you read Codex conversations on Android and reply from your phon
 | --- | --- |
 | Understand what works today | [Tested behavior](#tested-behavior) |
 | Choose a mobile client | [Compare options](#comparing-mobile-access-to-codex) |
+| Check what’s planned or out of scope | [Feature roadmap](ROADMAP.md) |
 | Reproduce the tests | [Lab guide](lab.md) |
 | Work on TurnTether | [Project rulebook](rulebook.md) |
 
@@ -24,7 +25,6 @@ TurnTether lets you read Codex conversations on Android and reply from your phon
 - Android pairing and reading saved Desktop messages worked on a physical phone.
 - A signed-in test resumed a completed conversation in a fresh process and verified both replies under the same thread ID.
 - Automated checks cover stale turns, model and effort validation, pagination, encrypted cache recovery and duplicate submission IDs.
-
 - A signed-in relay test verified that replaying an encrypted request kept a single turn.
 - A browser simulation switched from a failed LAN route to a VPN endpoint and kept a lost acknowledgement from triggering a second send. Private routes still need physical phone testing.
 
@@ -44,11 +44,13 @@ A late connection can miss text that has already streamed. The lab keeps a short
 
 | Client | Can I steer a running Desktop turn? |
 | --- | --- |
-| [TurnTether](android.md) | **No.** Read saved text. Reply once Desktop finishes and unlocks the chat. |
+| [TurnTether](android.md) | **No.** Read now. Reply when finished and unlocked. [Live steering is planned next](ROADMAP.md#desktop-control). |
 | [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | **Yes.** Pair the official app with your computer. |
 | [Codex Local Remote](https://github.com/wlyaaaaa/codex-local-remote) | **Yes,** if Desktop and phone share a Codex process. |
 | [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | **Queue only.** Sends when Desktop releases the chat. |
 | [LooPilot](https://github.com/huangbwww/LooPilot) | **Unverified.** Desktop may miss replies sent via the bridge. |
+
+**Planned** features are unavailable today. **Unverified** means the linked docs don’t establish support.
 
 **Why TurnTether?** Keep your Android VPN or ad blocker running and read recent chats and drafts offline from an encrypted cache. You can steer or queue turns started by the current TurnTether host. [Live Desktop steering](lab.md#windows-desktop) is still a lab experiment.
 
@@ -63,7 +65,7 @@ A late connection can miss text that has already streamed. The lab keeps a short
 | Codex Mobile Bridge | **Installable web app** and Tailscale on both devices. This can conflict with VPN-based ad blockers. |
 | LooPilot | **Android or web** on a local network. The optional temporary tunnel gets a new address on restart. |
 
-**TurnTether routes** · Use the default outbound relay or [rank your own LAN, VPN and private relay endpoints](android.md#connection-order). The app can switch automatically. Private routes require a trusted TLS endpoint. You can exclude ntfy.sh entirely.
+**TurnTether routes** · Use the default outbound relay or [rank your own LAN, VPN and private relay endpoints](android.md#connection-order). The app can switch automatically. Private routes require a trusted TLS endpoint. You can exclude ntfy.sh entirely. [Guided setup and route testing are planned](ROADMAP.md#connections-and-privacy).
 
 The [free ntfy.sh limit](https://docs.ntfy.sh/publish/#limitations) is 250 published messages per day. Reads, replies and changed snapshots can each cost messages. This is separate from Codex usage. [What the relay sees](android.md#transport)
 
@@ -74,7 +76,7 @@ The [free ntfy.sh limit](https://docs.ntfy.sh/publish/#limitations) is 250 publi
 
 | Client | Can I choose the model and thinking level? |
 | --- | --- |
-| TurnTether | **Yes, both** before sending. Queue only for turns started by this phone host. |
+| TurnTether | **Yes, both** before sending. Queue phone-controlled turns today. [Desktop queueing is planned](ROADMAP.md#desktop-control). |
 | OpenAI Remote | **Unverified** for both settings and queueing. |
 | Codex Local Remote | **Yes, both** between turns. Edit queued messages. |
 | Codex Mobile Bridge | **Yes.** Both are saved with each queued message. Retries when the chat unlocks. |
@@ -89,13 +91,13 @@ TurnTether shows the [thinking levels supported by each model](android.md#thinki
 
 | Client | Approvals and visible output |
 | --- | --- |
-| TurnTether | **No approvals.** Text only. No uploads, file browsing, diffs or tool output. |
+| TurnTether | **Text only today.** [Planned](ROADMAP.md#tools-and-files) · Approvals, questions, tool output, diffs and attachments. |
 | OpenAI Remote | **Approvals and questions.** Diffs, terminal output, screenshots and task alerts. |
 | Codex Local Remote | **Approvals and questions.** File manager, uploads, diffs and live tool activity. |
 | Codex Mobile Bridge | **Supported approvals and questions.** Tool details on demand. |
 | LooPilot | **Approvals.** Session messages and progress. |
 
-TurnTether [replies](android.md#reply-in-an-existing-chat) use a read-only sandbox and cannot answer interactive tool requests.
+TurnTether [replies](android.md#reply-in-an-existing-chat) use a read-only sandbox. Project file browsing is [under consideration](ROADMAP.md#under-consideration). A general PC file manager is [out of scope](ROADMAP.md#out-of-scope).
 
 </details>
 
@@ -104,7 +106,7 @@ TurnTether [replies](android.md#reply-in-an-existing-chat) use a read-only sandb
 
 | Client | What survives a disconnect? |
 | --- | --- |
-| TurnTether | **Recent text and drafts.** Reads resume on fallback. Unconfirmed sends require a history check. |
+| TurnTether | **Recent text and drafts.** Reads resume on fallback. Check history after an uncertain send. [Automatic delivery checks are planned](ROADMAP.md#offline-use-and-alerts). |
 | OpenAI Remote | **Offline history unverified.** Remote work requires a reachable host. |
 | Codex Local Remote | **Editable drafts.** Restores events and scroll position on reconnect. |
 | Codex Mobile Bridge | **App interface.** Replays a limited number of missed events. |
@@ -114,16 +116,24 @@ TurnTether checks the open chat every six seconds for five minutes. Tap **Refres
 
 </details>
 
-Reviewed 17 December 2026 using the linked documentation. **Unverified** means the docs don’t confirm the feature. We haven’t tested all five clients side by side.
+Reviewed 17 December 2026 using the linked documentation. We haven’t tested all five clients side by side.
 <!-- comparison:end -->
 
 ## Project map and next steps
+
+The [roadmap](ROADMAP.md) separates preview features, lab results and future work. The first [milestone](ROADMAP.md#milestones) is to steer and queue work from a physical phone in the same live Desktop conversation.
+
+| Direction | Features |
+| --- | --- |
+| [Planned](ROADMAP.md#milestones) | Shared Desktop control, recovery, approvals, notifications, diffs and file transfers |
+| [Under consideration](ROADMAP.md#under-consideration) | Other platforms, multiple devices, project browsing and a hosted relay |
+| [Out of scope](ROADMAP.md#out-of-scope) | Remote desktop streaming, unrestricted PC access and automatic approvals |
 
 [lab.mjs](lab.mjs) drives synthetic turns. [delivery.mjs](delivery.mjs) checks whether a message was already sent. [desktop.mjs](desktop.mjs) connects the disposable Desktop instance to the same test server.
 
 [signed.mjs](signed.mjs) runs the separate signed-in checks. [recovery.mjs](recovery.mjs) checks the saved conversation before reconnecting.
 
-Next we need to test crashes during generation, long conversations and approvals. Android pairing and saved Desktop messages worked on a physical phone. Physical verification of the new thinking picker, draft recovery and cellular reconnects is still pending.
+Physical checks of the thinking picker, draft recovery, private routes and cellular reconnects are still pending.
 
 ## Participation, credits and rights
 
