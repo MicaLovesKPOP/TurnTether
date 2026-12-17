@@ -33,17 +33,17 @@ A late connection can miss text that has already streamed. The lab keeps a short
 
 **Reviewed 17 December 2026.** The key question is what happens when you send instructions from your phone while Codex Desktop is already working on a turn.
 
-| Option | Phone access | What happens during active work? | Main limitation |
+| Option | Phone connection | Existing Desktop work | History and reconnect |
 | --- | --- | --- | --- |
-| **[TurnTether](lab.md#windows-desktop)** | Private Android APK | Watch saved Desktop messages. Steer or queue in new TurnTether chats. | No control of existing Desktop turns. Physical phone validation pending. |
-| [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | ChatGPT for Android or iOS | Steer active work, answer questions and approve actions on the connected host. | Requires a supported device, account pairing and an online host. |
-| [LooPilot](https://github.com/huangbwww/LooPilot) | Android APK or web app | Follow local sessions and send instructions through a separate bridge. | Desktop may miss turns started from the phone. |
-| [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | Installable web app over Tailscale | Queue a follow-up when another client controls the conversation. | Delivery can wait until Desktop releases the conversation. |
-| [Codex Local Remote](https://github.com/wlyaaaaa/codex-local-remote) | Browser | Desktop and the phone share one Codex server through a broker. | The [Windows recovery review](https://github.com/wlyaaaaa/codex-local-remote/blob/main/docs/failure-postmortem-2026-08-03.md) reports unreliable handoffs and restarts. |
+| **[TurnTether 0.2](android.md)** | Private Android APK, encrypted relay, no phone VPN | View saved text only. Steer or queue in new TurnTether chats while the same host is running. | Scroll through saved text on demand. Recent chats stay readable from an encrypted cache. Reconnect resumes navigation, never an uncertain send. |
+| [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | Official ChatGPT app on a supported paired device | Steer active work, answer questions and approve actions. | Requires an online host for live interaction. |
+| [LooPilot](https://github.com/huangbwww/LooPilot) | Android or web, optional temporary tunnel | Sends through a separate bridge. Desktop can miss phone turns. | Follows local session files. A temporary tunnel restart changes the public URL. |
+| [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | Web app over Tailscale | Queue follow-ups and handle supported approvals. Shared Desktop processes can prevent takeover. | Bounded stream replay and incremental sync. Only static UI files are cached offline. |
+| [Codex Local Remote](https://github.com/wlyaaaaa/codex-local-remote) | Browser and shared broker | Live tasks and approvals on compatible builds. Connecting may require a controlled Desktop restart. | Sidecar recovery can preserve Desktop. Loss of the broker or app server requires reopening remote access. |
 
 **Steering** changes the current turn. **Queueing** saves a message for a later turn. The distinction matters when you need to correct a running task before it finishes.
 
-TurnTether results come from the [lab guide](lab.md). The other rows summarize linked project documentation. They have not all undergone the same tests.
+The [Android guide](android.md) covers the phone build. The [lab guide](lab.md) separates isolated integration tests from everyday Desktop access. The other rows summarize linked project documentation. They have not all undergone the same tests.
 <!-- comparison:end -->
 
 ## Project map and next steps
@@ -52,7 +52,7 @@ TurnTether results come from the [lab guide](lab.md). The other rows summarize l
 
 [signed.mjs](signed.mjs) runs the separate signed-in checks. [recovery.mjs](recovery.mjs) checks the saved conversation before reconnecting.
 
-Next we need to test crashes during generation, long conversations and approvals. Physical Android pairing and real cellular reconnects remain to be tested.
+Next we need to test crashes during generation, long conversations and approvals. Android pairing and saved Desktop messages worked on a physical phone. Test 0.2 cache restoration and cellular reconnects on that device next.
 
 ## Participation, credits and rights
 

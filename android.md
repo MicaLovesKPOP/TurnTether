@@ -19,7 +19,7 @@ When Android suspends the connection, saved messages remain visible. The current
 
 ## Stop and revoke
 
-Press Ctrl+C in the PC console to stop. To revoke access, stop the host and remove only `turntether-private/pair.key`, then relaunch and pair again. Unpair on the phone forgets its local key only. Keep the claim files. Do not copy the host directory, signing key or pairing data into a shared folder. The PC stores the key under the current Windows user and Android uses private app preferences with backup disabled. A compromised device or privileged app can obtain the key. Anyone with it can read saved chats and submit new prompts.
+Press Ctrl+C in the PC console or run **Stop-TurnTether.cmd** from the project folder to stop a background host. Wait until phone work finishes first. To revoke access, stop the host and remove only `turntether-private/pair.key`, then relaunch and pair again. Unpair on the phone forgets its local key only. Keep the claim files. Do not copy the host directory, signing key or pairing data into a shared folder. The PC stores the key under the current Windows user and Android uses private app preferences with backup disabled. A compromised device or privileged app can obtain the key. Anyone with it can read saved chats and submit new prompts.
 
 ## Transport
 
