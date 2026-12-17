@@ -33,6 +33,12 @@ public final class Main extends Activity {
                     }).show();
             });
         }
+        @JavascriptInterface public String routes(){
+            return getSharedPreferences("private",0).getString("routes","{}");
+        }
+        @JavascriptInterface public void saveRoutes(String value){
+            if(value.length()<=4096)getSharedPreferences("private",0).edit().putString("routes",value).apply();
+        }
         @JavascriptInterface public String load(){
             return getSharedPreferences("private",0).getString("pair","");
         }
@@ -63,7 +69,10 @@ public final class Main extends Activity {
                     c.setDoOutput(true);
                     c.setFixedLengthStreamingMode(packet.length());
                     try(OutputStream out=c.getOutputStream()){out.write(packet.getBytes("US-ASCII"));}
-                    if(c.getResponseCode()!=200)throw new IOException();
+                    int status=c.getResponseCode();
+                    if(status!=200)runOnUiThread(()->{
+                        if(!isDestroyed())page.evaluateJavascript("window.deliveryFailed('"+id+"',"+status+")",null);
+                    });
                 }catch(Exception e){
                     runOnUiThread(()->{if(!isDestroyed())page.evaluateJavascript("window.deliveryFailed('"+id+"')",null);});
                 }finally{if(c!=null)c.disconnect();}
@@ -93,7 +102,7 @@ public final class Main extends Activity {
             public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
             public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
                 String u=r.getUrl().toString();
-                for(String f:new String[]{"index.html","wire.mjs","phone.mjs"}){
+                for(String f:new String[]{"index.html","routes.mjs","wire.mjs","phone.mjs"}){
                     if(u.equals(BASE+f))try{
                         return new WebResourceResponse(f.endsWith(".html")?"text/html":"text/javascript","UTF-8",getAssets().open(f));
                     }catch(IOException ignored){}

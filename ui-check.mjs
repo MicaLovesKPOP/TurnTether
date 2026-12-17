@@ -10,18 +10,45 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "turntether-edge-"));
 const link = await wire("1".repeat(32), 1);
 let sequence = 0;
 const test = `
-window.Android={cache:data=>window.saved=data,load:()=>"",save:()=>{},publish:async(topic,packet,id)=>{
+window.attempts=[];window.writes=0;
+window.Android={saveRoutes:()=>{},cache:data=>window.saved=data,load:()=>"",save:()=>{},publish:async(topic,packet,id)=>{
  const res=await fetch("/mock",{method:"POST",body:packet});
  if(res.status!==200)return window.deliveryFailed(id);
  window.sock.onmessage({data:JSON.stringify({event:"message",message:await res.text()})})
 }};
-window.WebSocket=class{constructor(){window.sock=this;this.readyState=1;setTimeout(()=>this.onmessage({data:JSON.stringify({event:"open"})}),10)}close(){}};
+window.WebSocket=class{
+ constructor(url){
+  window.sock=this;this.readyState=1;window.attempts.push(new URL(url).hostname);
+  setTimeout(()=>{
+   if(url.includes("lan.test"))this.onerror();
+   else if(url.includes("vpn.test"))this.onopen();
+   else this.onmessage({data:JSON.stringify({event:"open"})});
+  },10)
+ }
+ async send(packet){
+  const res=await fetch("/mock",{method:"POST",body:packet});
+  if(res.status!==200){window.writes++;this.onclose();return}
+  this.onmessage({data:await res.text()});
+ }
+ close(){}
+};
 async function run(){
  const wait=async fn=>{for(let i=0;i<220;i++){if(fn())return;await new Promise(r=>setTimeout(r,25))}throw Error("timeout")};
  const button=async s=>{const b=()=>Array.from(document.querySelectorAll("button")).find(e=>e.textContent.startsWith(s));await wait(b);b().click()};
  const input=()=>document.querySelector("textarea");
  await wait(()=>document.querySelector("#key"));document.querySelector("#key").value="1".repeat(32);
- await button("Pair device");await button("Old chat");await wait(()=>document.querySelector("article"));
+ await button("Pair device");await wait(()=>document.querySelector(".row"));
+ document.querySelector("#route").click();
+ document.querySelector("#vpn").closest("div").querySelector("button").click();
+ if(document.querySelector("#privateRoutes input").id!=="vpn")throw Error("priority");
+ document.querySelector("#lan").closest("div").querySelector("button").click();
+ document.querySelector("#lan").value="wss://lan.test";
+ document.querySelector("#vpn").value="wss://vpn.test";
+ document.querySelector("#ntfy").checked=false;
+ await button("Save and try");
+ await wait(()=>document.querySelector("#route").textContent.startsWith("VPN")&&document.querySelector(".row"));
+ if(window.attempts.join()!=="ntfy.sh,lan.test,vpn.test")throw Error("wrong fallback");
+ await button("Old chat");await wait(()=>document.querySelector("article"));
  if(document.querySelectorAll("article").length!==3||!document.querySelector("article b")?.textContent.includes("catalogue")||!document.querySelector("article h3")||document.querySelectorAll("td").length!==2)throw Error("broken transcript");
  if(!input()||!document.querySelector("select")||!document.querySelector(".title").parentNode.textContent.includes("test-model")||document.querySelector("svg"))throw Error("bad read view");
  const [model,thinking]=document.querySelectorAll("select");
@@ -44,8 +71,12 @@ async function run(){
  if(!document.querySelector("article.final"))throw Error("phase");
  await button("‹ Chats");await button("+ New");input().value="test";await button("Send");
  await wait(()=>document.body.textContent.includes("Steer now"));
- input().value="next";await button("Queue next");await wait(()=>document.body.textContent.includes("Delivery unknown"));
+ input().value="next";await button("Queue next");await wait(()=>!document.querySelector("#uncertain").hidden);
  if(!input().disabled||document.body.scrollWidth>innerWidth)throw Error("bad send");
+ window.dispatchEvent(new Event("online"));
+ await wait(()=>document.querySelector("#route").textContent.startsWith("VPN"));
+ await new Promise(r=>setTimeout(r,200));
+ if(window.writes!==1||window.attempts.slice(1).includes("ntfy.sh")||document.querySelector("#uncertain").hidden)throw Error("write replay");
  await fetch("/passed")
 }
 run().catch(()=>fetch("/failed"))
@@ -75,7 +106,8 @@ const server = http.createServer(async (req, res) => {
     for await (const d of req) body += d;
     const q = await link.open(body);
     let v;
-    if (q.action === "list")
+    if (q.action === "ping") v = {pong:true};
+    else if (q.action === "list")
       v = {
         threads: Array.from({ length: 15 }, (_, i) => ({
           id: "old",
@@ -147,7 +179,7 @@ const server = http.createServer(async (req, res) => {
       .end(
         fs
           .readFileSync("index.html", "utf8")
-          .replace("connect-src wss://ntfy.sh", "connect-src 'self'")
+          .replace("connect-src wss:", "connect-src 'self'")
           .replace(
             "<script type=",
             '<script src="/test.js"></script><script type=',
@@ -155,7 +187,7 @@ const server = http.createServer(async (req, res) => {
       );
   if (req.url === "/test.js")
     return res.writeHead(200, { "Content-Type": "text/javascript" }).end(test);
-  if (["/phone.mjs", "/wire.mjs"].includes(req.url))
+  if (["/phone.mjs", "/wire.mjs", "/routes.mjs"].includes(req.url))
     return res
       .writeHead(200, { "Content-Type": "text/javascript" })
       .end(fs.readFileSync(req.url.slice(1)));
@@ -196,7 +228,7 @@ fs.rmSync(dir, {
 });
 console.log(
   pass
-    ? "PASS browser pairing, safe history, composer, queue ACK loss"
+    ? "PASS browser pairing, priorities, private fallback, safe history, composer, no replay after ACK loss"
     : "FAILED browser test",
 );
 process.exitCode = pass ? 0 : 1;

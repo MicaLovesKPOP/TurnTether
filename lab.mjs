@@ -338,13 +338,23 @@ async function run() {
     },
   );
   log("steering same turn");
-  const steer = await mobile.call("turn/steer", {
-    ...T,
-    expectedTurnId: id,
-    clientUserMessageId: randomUUID(),
-    input: input("LAB_STEER"),
-  });
-  assert.equal(steer.turnId, id);
+  const { companion } = await import("./companion.mjs");
+  const { wire } = await import("./wire.mjs");
+  const secret = randomBytes(16).toString("hex");
+  const phone = await wire(secret, 0), pc = await wire(secret, 1);
+  // Bind only the verified synthetic subscription. Closing the mobile socket revokes it.
+  const app = companion({ call: mobile.call, on() {} }, root,
+    (thread, turn) => thread === threadId && turn === id &&
+      !mobile.has("turn/completed", id));
+  const snapshot = await app.view(threadId);
+  assert(snapshot.desktopSteer && !snapshot.write && snapshot.turn === id);
+  const packet = await phone.seal({action:"steer",id:threadId,turn:snapshot.turn,
+    request:randomUUID(),text:"LAB_STEER"});
+  const receipt = await app.handle(await pc.open(packet));
+  assert(receipt.accepted && receipt.id === threadId);
+  assert.equal((await history(main)).at(-1).id, id);
+  await assert.rejects(app.handle(await pc.open(packet)), /Already submitted/);
+  log("PASS encrypted companion steer, same turn, replay rejected");
   await until(
     () => gates[1] && main.has("item/agentMessage/delta", "LAB_REPLY_1"),
   );

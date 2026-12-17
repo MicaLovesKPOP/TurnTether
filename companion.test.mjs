@@ -234,3 +234,25 @@ test("thinking levels are model specific and go only to a new turn", async (t) =
   assert.equal(calls.at(-1).method, "turn/start");
   assert.equal(calls.at(-1).p.effort, "high");
 });
+
+test("live Desktop grant is specific, steer-only and revocable", async t => {
+  const {host,dir,id,turn,calls} = setup(t);
+  let live = true;
+  const shared = companion(host,dir,(thread, active) => live && thread===id && active===turn);
+  const send = (action, changes = {}) => shared.handle({
+    action,id,turn,text:"correction",request:randomUUID(),...changes
+  });
+  const v = await shared.view(id);
+  assert.equal(v.desktopSteer,true);
+  assert.equal(v.write,false);
+  await assert.rejects(send("queue"));
+  await assert.rejects(send("send"));
+  await assert.rejects(send("steer",{turn:randomUUID()}));
+  await assert.rejects(send("steer",{id:randomUUID()}));
+  await send("steer");
+  live = false;
+  await assert.rejects(send("steer"));
+  assert.equal((await shared.view(id)).desktopSteer,undefined);
+  assert.deepEqual(calls.filter(c=>c.method==="turn/steer").map(c=>c.p.expectedTurnId),[turn]);
+  assert(!calls.some(c=>c.method==="thread/resume"));
+});

@@ -14,11 +14,13 @@ const safe = {
   environments: [],
   dynamicTools: [],
 };
-export function companion(host, dir) {
+// Only a local controller subscribed to the same runtime can grant a live turn.
+// Never infer that permission from persisted history or an incoming phone request.
+export function companion(host, dir, liveTurn = () => false) {
   const owned = new Set(),
     partial = new Map();
   host.on("event", ({ method, params: p }) => {
-    if (!owned.has(p?.threadId)) return;
+    if (!owned.has(p?.threadId) && !liveTurn(p?.threadId, p?.turnId)) return;
     if (method === "item/agentMessage/delta") {
       const prior = partial.get(p.threadId);
       partial.set(p.threadId, {
@@ -141,6 +143,8 @@ export function companion(host, dir) {
     const turns = batch.data,
       latest = turns[0],
       write = owned.has(id);
+    const desktopSteer = !write && !cursor && !offset &&
+      latest?.status === "inProgress" && liveTurn(id, latest.id);
     const messages = [];
     for (const t of [...turns].reverse()) {
       for (const i of t.items) {
@@ -207,6 +211,7 @@ export function companion(host, dir) {
     return {
       id,
       write,
+      ...(desktopSteer ? { desktopSteer: true } : {}),
       model: models.get(id) || null,
       effort: efforts.get(id) || null,
       canReply: !write && idle(listed) && latest?.status === "completed",
@@ -304,7 +309,11 @@ export function companion(host, dir) {
       );
       await assertQuiet(id, turn);
     } else if (action !== "new") {
-      check(owned.has(id), "Desktop conversations are view only");
+      if (!owned.has(id)) {
+        check(action === "steer" && typeof turn === "string" && liveTurn(id, turn),
+          "Desktop conversations are view only");
+        await available(id);
+      }
       const [last] = await history(id);
       check(last && last.id === turn, "Conversation changed. Refresh first.");
       if (action === "send")
@@ -367,8 +376,10 @@ export function companion(host, dir) {
       clientUserMessageId: request,
       input: [{ type: "text", text, text_elements: [] }],
     };
-    if (action === "steer")
+    if (action === "steer") {
+      check(owned.has(target) || liveTurn(target, turn), "Desktop connection changed.");
       await rpc("turn/steer", { ...args, expectedTurnId: turn });
+    }
     else if (action === "queue") await rpc("thread/queue/add", args);
     else {
       await rpc("turn/start", {

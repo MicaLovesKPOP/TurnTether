@@ -49,6 +49,12 @@ The reverse probe first failed when the forwarded text did not exactly match the
 
 The new profile showed a Windows setup notice. Do not complete setup or grant system permissions for this test. The adapter rejects setup requests. Treat a timeout as a failed check, even if the Desktop handshake succeeded. Recheck labels and protocol compatibility after app updates.
 
+### Private routes and shared steering in 0.5.0-preview
+
+The offline protocol lab now passes a synthetic encrypted steering request through the same companion handler as the host. Only the lab grants permission for the known subscription and active turn. The regular PC host still grants none. On 17 December 2026 the protocol lab passed with three matching turns, and the isolated Desktop run with `--send-test` showed the correction before completion and matched four turns after a reverse send. The simulated phone rejected replay. No production Desktop account was used in those runs.
+
+Run `npm ci --ignore-scripts` before `npm test`. The route tests use loopback sockets and temporary keys. The browser test described in [Android checks](android.md#reproduce) simulates route failure, selection, and a lost acknowledgement. These tests do not establish remote TLS proxy compatibility, physical network switching or production Desktop recovery.
+
 ## Protocol baseline
 
 All five exited 0 with three turns and matching history. Trial 1 probed duplicate insertion and removed the extra queued record before releasing the held response. Trials 2–5 discarded the submission acknowledgement inside the client. The phone client's connection closed and a fresh client checked the pending queue before execution and the recorded clientId afterward. This simulates a dropped acknowledgement, not a radio or host failure.

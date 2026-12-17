@@ -1,6 +1,6 @@
 # Third-party notices
 
-[ws 8.23.3](https://github.com/websockets/ws/tree/8.23.3) provides WebSocket support for lab testing. It retains its MIT license.
+[ws 8.23.3](https://github.com/websockets/ws/tree/8.23.3) provides WebSocket support for private connections, the optional relay and lab tests. It retains its MIT license.
 
 ```text
 Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
