@@ -82,8 +82,12 @@ async function run() {
     fs.writeFileSync(fingerprint, runtime.identity, { flag: "wx" });
   if (fs.readFileSync(fingerprint, "utf8") !== runtime.identity)
     throw Error("Account changed");
-  runtime.on("ended", shutdown);
-  const transport = channel(app, keys);
+  runtime.on("ended", intentional => {
+    if (!intentional && !stop) process.exitCode = 1;
+    shutdown();
+  });
+  const {combined,desktopClient}=await import("./live-link.mjs");
+  const transport = channel(combined(app,desktopClient(dir)), keys);
   const stopFile=path.join(dir,"stop-"+process.pid);
   const control=setInterval(()=>{
     if(fs.existsSync(stopFile)){

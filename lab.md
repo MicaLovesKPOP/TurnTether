@@ -115,7 +115,7 @@ Verify crashes during a real turn, long histories, pending approvals, sleep, upd
 
 ## Shared turn pilot
 
-**Experimental.** The regular host and Desktop startup are unchanged. The shared broker observes an acknowledged Desktop turn start on a selected thread. The phone can read that thread, steer the matching active turn or explicitly queue text. The broker keeps its internal RPC replies separate from Desktop traffic. Losing the Desktop peer revokes its live grant. Closing the phone socket leaves Desktop connected.
+**Single-thread pilot.** These instructions describe the isolated test path. See [Desktop Live](android.md#desktop-live) for the regular launcher. The shared broker observes an acknowledged Desktop turn start on a selected thread. The phone can read that thread, steer the matching active turn or explicitly queue text. The broker keeps its internal RPC replies separate from Desktop traffic. Losing the Desktop peer revokes its live grant. Closing the phone socket leaves Desktop connected.
 
 ### Reproduce offline
 
@@ -147,3 +147,11 @@ When the temporary key appears, pair the pilot app. Within 160 seconds open the 
 **Untested development entry point.** Only after separate authorization, on a private Windows test setup with no ongoing work, a dedicated signed-in test conversation and the physical check above completed, a maintainer can run `node .\shared-launch.mjs --test-thread <uuid>` with the actual test thread UUID. The launcher checks the pinned package version and refuses an existing ChatGPT or Codex process. Leave existing processes alone. It never hot-attaches or changes login startup. It supplies a private broker address only to a newly launched Desktop and a fresh pairing key for the private phone route on port 8790. Start a turn in the selected Desktop chat, then refresh the pilot app.
 
 The phone can influence work with Desktop’s permissions and consume account allowance. Keep approvals on Desktop. Use a harmless test conversation with no tools or sensitive context. Keep the terminal open until all work finishes and Desktop exits. A launcher failure or closing the terminal could interrupt this pilot. Ctrl+C disables the phone listener. No automatic crash recovery or compatibility guarantee is provided. After a normal exit, launch Desktop normally to return to independent mode.
+
+## Desktop Live preview
+
+On 17 December 2026 with Windows package 26.1212.5555.0, Node 24 and Android 15, a physical Pilot phone sent Q through Queue next, then S through Steer now. The signed-in disposable Desktop showed both expected replies. A fresh process checked the correction on the original turn, one later follow-up with the matching client ID and an empty queue. This used a restricted test adapter and separate window configuration. Direct startup of that disposable profile initially timed out before sending.
+
+The 0.6 launcher uses a separate phone host, an authenticated loopback engine and an encrypted local link. An isolated rehearsal exercised the new link, account check and relay with a simulated phone. A normal profile cold start loaded recent chats and returned the Live status and test chat through the regular relay. No prompts were submitted in ordinary user chats. The release APK and login shortcut still need physical testing together.
+
+Run `npm test` for competing turns, account changes, duplicate and stale requests, disconnect and fallback. Run the shared phone UI test above for a synthetic Desktop turn, correction, one queued follow-up, disconnect and independent work. The general crash and login recovery plan remains open.

@@ -1,21 +1,36 @@
-# TurnTether for Android · 0.5.0-preview
+# TurnTether for Android · 0.6.0-preview
 
 This is an experimental preview for a single PC and phone. It needs a signed-in Codex installation on Windows, Node 24, a recent Android System WebView and at least one route to the phone. The default uses ntfy.sh. No VPN, public listening port or Play services sign-in is required.
 
 ## Try it
 
-1. Clone the repository to a private, writable Windows folder. Install Node 24, JDK 21 and Android SDK Platform 36 with Build Tools 36.0.0. The script expects the SDK under `%LOCALAPPDATA%\Android\Sdk`. From PowerShell in the project folder run `.\build.ps1`. Copy `.lab-tmp\apk\TurnTether.apk` to an Android 10 or newer phone and install it. Keep the generated `turntether-keys` directory private for future updates. The default host uses Node built-ins. Private routes and the test suite also need `npm ci --ignore-scripts`.
+1. Download [TurnTether.apk](https://github.com/MicaLovesKPOP/TurnTether/releases/download/v0.6.0-preview/TurnTether.apk) and install it on Android 10 or later. Use the regular app, not Pilot. Updates preserve pairing when the signing key matches. If Android rejects an update, check the signer first. On Windows, extract the [matching source](https://github.com/MicaLovesKPOP/TurnTether/archive/refs/tags/v0.6.0-preview.zip) into a private, writable folder. Install Node 24 and run `npm ci --ignore-scripts` there. For existing installs, update the original folder, keep the private state and stop the old host once it is idle.
 2. On the PC, run **TurnTether.cmd**. Enter the displayed 32-character key in the app once. Spaces are optional. Keep the console minimized while using the app. Keep the key private.
 3. Tap a recent conversation, or type part of a title and tap **Search**. Desktop conversations show saved messages and the last reported model when available. Scroll up to fetch earlier saved text, or tap **Earlier**. The host follows Codex history cursors beyond the first 12 turns. Tool output and attachments remain outside this view. Progress, partial and final answers use Codex phase metadata when available. Desktop can still be working even if a saved turn looks complete.
 4. Choose **+ New** for a separate, signed-in, text-only conversation. It uses the PC account and may consume model allowance. Use **Steer now** for a correction or **Queue next** for a follow-up while a turn is running. Leave these conversations closed in Desktop while using the phone. Phone ownership lasts until the host exits. After restart, completed threads can be resumed again.
 
 The host checks the open conversation every six seconds for five minutes and publishes changes. Tap **Refresh** to restart watching. Relay quotas, delayed persistence, an incorrect device clock and network filters can prevent updates. This can miss partial text. No background delivery guarantee. The app does not show tool output or support approvals. A missing reply is ambiguous. Check history before manually submitting again.
 
+## Desktop Live
+
+Use this only with a trusted paired phone. **The existing pairing can now steer and queue work with Desktop’s permissions**, including tasks that change files. Approvals stay on the PC. For independent text replies only, keep launching Desktop normally.
+
+1. Finish current work and use **File → Quit ChatGPT**. Closing the window may leave a tray process. Run **Desktop-Live.cmd** as your regular Windows user. It starts the phone host if needed and launches Desktop through a private local broker. Existing windows are left alone. This preview checks for Windows package OpenAI.Codex 26.1212.5555.0. Other builds fall back to ordinary Desktop.
+2. Start a turn in Desktop, then tap **Refresh** in the regular app. **Connected · Desktop Live** indicates a connected broker. Only chats marked **Live · steer or queue** offer control. Search by title if needed. The launcher must observe the original turn start and confirm it with the same account and runtime. Automatic follow-ups may go back to view only.
+3. **Steer now** corrects the current response. **Queue next** submits the text for a later turn. Check the conversation and queue after a connection loss. Never retry a send just because its acknowledgement was lost.
+4. To stop phone access, run **Stop-TurnTether.cmd**. To return to independent mode, quit Desktop when idle, wait for the broker to exit, then launch Desktop normally. The phone host can remain active after Desktop exits.
+
+**Optional login launch.** Run `./Login-Startup.ps1 Enable` in PowerShell to add a shortcut for the current Windows user. Remove it with `./Login-Startup.ps1 Disable`. Avoid competing Desktop startup entries. If another entry wins, the launcher leaves it alone. Login startup is off by default.
+
+**Recovery.** The launcher retries unexpected phone-host exits up to four times with increasing delays. This only supervises a host it starts itself. Restarting it does not replay prompts. Inspect `turntether-private/desktop.status` and `host.status` for the latest startup result. A broker or Codex crash can still interrupt work. Check saved history before restarting. No guarantee of continuing an interrupted generation. Do not terminate an active broker to stop phone access.
+
+**Build your own APK.** Use JDK 21, Android SDK Platform 36 and Build Tools 36.0.0 under `%LOCALAPPDATA%\Android\Sdk`. Run `./build.ps1`. Keep `turntether-keys` private. A locally generated key cannot update an app signed with a different key.
+
 ## Reply in an existing chat
 
 Open a completed conversation and wait for the live check. Confirm Desktop is finished before tapping **Reply**. The host checks the thread, last turn and queue before and after resuming the same ID. The normal Codex lock still applies. If Desktop holds the conversation, leave it alone until the lock clears. Do not send from two devices simultaneously. The independent host cannot reliably see every other process’s in-memory activity. Desktop may need to reopen the conversation to display new turns.
 
-Replies are text-only with a read-only sandbox and no execution environments. The model picker uses the signed-in catalog. A model change applies when sending and may persist on subsequent turns. Active Desktop turns cannot be steered here. Phone steering and queueing are available for work started by this host.
+Replies are text-only with a read-only sandbox and no execution environments. The model picker uses the signed-in catalog. A model change applies when sending and may persist on subsequent turns. Independently launched Desktop turns remain view only while running. Phone steering and queueing are available for work started by this host.
 
 ## Thinking level
 
