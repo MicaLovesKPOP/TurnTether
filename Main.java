@@ -17,8 +17,15 @@ public final class Main extends Activity {
             return getSharedPreferences("private",0).getString("pair","");
         }
         @JavascriptInterface public void save(String value){
+            if(!value.equals(load()))cache("");
             if(value.isEmpty()||value.matches("[0-9a-f]{32}"))
                 getSharedPreferences("private",0).edit().putString("pair",value).apply();
+        }
+        @JavascriptInterface public String cached(){
+            return getSharedPreferences("private",0).getString("history","");
+        }
+        @JavascriptInterface public void cache(String data){
+            if(data.length()<2000000)getSharedPreferences("private",0).edit().putString("history",data).apply();
         }
         @JavascriptInterface public void publish(String topic,String packet,String id){
             if(!topic.matches("tt1-[0-9a-f]{40}")||!packet.matches("[A-Za-z0-9+/=]{1,4000}")||!id.matches("[0-9a-f-]{36}"))return;

@@ -66,7 +66,8 @@ async function run() {
     if (
       view.write ||
       !view.messages.some(
-        ([role, s]) => role === "codex" && s.trim() === "TTConfirmed",
+        ([role, s]) =>
+          ["codex", "final"].includes(role) && s.trim() === "TTConfirmed",
       )
     )
       throw Error("Read check failed");
@@ -117,11 +118,11 @@ async function run() {
     if (!q || typeof q.request !== "string" || seen.has(q.request)) return;
     for (const [key, until] of seen) if (until < Date.now()) seen.delete(key);
     seen.set(q.request, Date.now() + 200000);
-    watch = null;
+    if (q.action !== "older") watch = null;
     try {
       const result = await app.handle(q);
       await publish(q.request, result);
-      if (result.id && !result.offset) {
+      if (result.id && !result.offset && !result.older) {
         watch = {
           id: result.id,
           request: q.request,
@@ -146,6 +147,13 @@ async function run() {
         console.warn("Update failed. Check connectivity or relay quota."),
       );
   };
+  const stopFile=path.join(dir,"stop-"+process.pid);
+  const control=setInterval(()=>{
+    if(fs.existsSync(stopFile)){
+      fs.rmSync(stopFile,{force:true});
+      shutdown();
+    }
+  },1500);
   let ticking = false;
   const timer = setInterval(() => {
     if (watch && !ticking) {
@@ -182,6 +190,7 @@ async function run() {
       if (!stop) await delay(4000);
     }
   } finally {
+    clearInterval(control);
     clearInterval(timer);
     await serial;
   }

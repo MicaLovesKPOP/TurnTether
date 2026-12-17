@@ -95,7 +95,8 @@ try {
   );
   if (
     !done.messages.some(
-      ([role, t]) => role === "codex" && t.trim() === "TTLinked",
+      ([role, t]) =>
+        ["codex", "final"].includes(role) && t.trim() === "TTLinked",
     )
   )
     throw Error("no reply");

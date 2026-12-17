@@ -1,4 +1,4 @@
-# TurnTether for Android · 0.1
+# TurnTether for Android · 0.2
 
 This is a private preview for a single PC and phone. It needs a signed-in Codex installation on Windows, Node 24, a recent Android System WebView and access to ntfy.sh. No VPN, public listening port or Play services sign-in is required.
 
@@ -6,14 +6,20 @@ This is a private preview for a single PC and phone. It needs a signed-in Codex 
 
 1. Install TurnTether.apk from the private build on your phone.
 2. On the PC, run **TurnTether.cmd**. Enter the displayed 32-character key in the app once. Spaces are optional. Keep the console minimized while using the app. Keep the key private.
-3. Tap a recent conversation, or type part of a title and tap **Search**. Desktop conversations show saved messages only. The newest 12 turns are available in pages. Desktop can still be working even if a saved turn looks complete.
+3. Tap a recent conversation, or type part of a title and tap **Search**. Desktop conversations show saved messages only. Scroll up to fetch earlier saved text, or tap **Earlier**. The host follows Codex history cursors beyond the first 12 turns. Tool output and attachments remain outside this view. Progress, partial and final answers use Codex phase metadata when available. Desktop can still be working even if a saved turn looks complete.
 4. Choose **+ New** for a separate, signed-in, text-only conversation. It uses the PC account and may consume model allowance. Use **Steer now** for a correction or **Queue next** for a follow-up while a turn is running. Leave these conversations closed in Desktop while using the phone. Phone ownership lasts until the host exits. After restart the old threads are view only.
 
 The host checks the open conversation every six seconds for five minutes and publishes changes. Tap **Refresh** to restart watching. Relay quotas, delayed persistence, an incorrect device clock and network filters can prevent updates. This can miss partial text. No background delivery guarantee. The app does not show tool output or support approvals. A missing reply is ambiguous. Check history before manually submitting again.
 
+## Cache and reconnect
+
+Install over the old APK and restart the PC host once when no TurnTether work is running. Existing chats become view only after a host restart. The app keeps recent conversations and searches in an encrypted local cache. It retains up to 25 entries, 40 recent pages per conversation and a combined storage budget of 350,000 serialized characters. Older pages are fetched again as needed. Unpair clears the cache. The key stays on the same device, so keep the phone locked.
+
+When Android suspends the connection, saved messages remain visible. The current conversation, search or pending history read resumes after reconnect. Offline sends require another tap. Drafts are held in memory only. If delivery is unknown, check history before sending again.
+
 ## Stop and revoke
 
-Press Ctrl+C in the PC console to stop. To revoke access, stop the host and remove only `turntether-private/pair.key`, then relaunch and pair again. Unpair on the phone forgets its local key only. Keep the claim files. Do not copy the host directory, signing key or pairing data into a shared folder. The PC stores the key under the current Windows user and Android uses private app preferences with backup disabled. A compromised device or privileged app can obtain the key. Anyone with it can read saved chats and submit new prompts.
+Press Ctrl+C in the PC console or run **Stop-TurnTether.cmd** from the project folder to stop a background host. Wait until phone work finishes first. To revoke access, stop the host and remove only `turntether-private/pair.key`, then relaunch and pair again. Unpair on the phone forgets its local key only. Keep the claim files. Do not copy the host directory, signing key or pairing data into a shared folder. The PC stores the key under the current Windows user and Android uses private app preferences with backup disabled. A compromised device or privileged app can obtain the key. Anyone with it can read saved chats and submit new prompts.
 
 ## Transport
 
