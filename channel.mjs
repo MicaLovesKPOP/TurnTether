@@ -54,7 +54,10 @@ export function channel(app, keys) {
     }
     if (q.action !== "older") watch = null;
     try {
-      const result = await app.handle(q);
+      const timer=q.receipts===true && ["new","reply","send","queue","steer"].includes(q.action)
+        ? setTimeout(()=>publish(q.request,{received:true},reply).catch(()=>{}),1200) : null;
+      let result;
+      try {result=await app.handle(q);} finally {clearTimeout(timer);}
       await publish(q.request, result, reply);
       if (result.id && !result.offset && !result.older) {
         watch = {
@@ -64,7 +67,7 @@ export function channel(app, keys) {
           until: Date.now() + 300000,
           mark: result.accepted ? "" : JSON.stringify(result),
         };
-        if (result.accepted) await update();
+        if (result.accepted) await update().catch(()=>{});
       }
     } catch (e) {
       if (e instanceof RelayLimit) return;

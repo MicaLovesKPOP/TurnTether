@@ -52,7 +52,14 @@ function enable(value) {
   for (const b of foot.querySelectorAll("button,textarea,select"))
     b.disabled = !value;
 }
+let sendingAction;
+function receipt(message="",error=false) {
+  const box=$("#delivery");
+  box.toggleAttribute("data-error",error);
+  box.textContent=message;
+}
 function uncertain() {
+  receipt("Delivery unknown · Check history before resending. Your draft is saved.",true);
   show("Delivery unknown. Check the conversation before sending again.");
   pending = false;
   $("#uncertain").hidden = false;
@@ -105,7 +112,7 @@ async function call(action, args = {}) {
   if (!online || ws?.readyState !== 1) {
     if (!["view", "list"].includes(action)) {
       remember();
-      show("Offline · draft kept. Send when connected.");
+      receipt("Offline · Draft kept. Send when connected.",true);
       return;
     }
     show("Offline · will load when connected");
@@ -120,11 +127,14 @@ async function call(action, args = {}) {
   const token = request, connection = ws;
   if (write) {
     remember();
+    persist();
+    sendingAction=action;
+    receipt("Sending to PC…");
     enable(false);
   }
   show(write ? "Sending…" : cache.size ? "Cached · updating…" : "Loading…");
   try {
-    const packet = await channel.seal({ action, request, ...args });
+    const packet = await channel.seal({ action, request, receipts:write, ...args });
     if (request !== token || ws !== connection) return;
     timeout = setTimeout(() => {
       if (write) uncertain();
@@ -135,7 +145,7 @@ async function call(action, args = {}) {
     clearTimeout(timeout);
     pending = false;
     enable(true);
-    show("Could not send. Try a shorter message.");
+    receipt("Could not send. Try a shorter message.",true);
   }
 }
 window.deliveryFailed = (id, statusCode) => {
@@ -189,6 +199,7 @@ function save(k, v) {
   persist();
 }
 function cancelRead() {
+  receipt();
   clearTimeout(timeout);
   clearTimeout(olderTimer);
   olderToken = null;
@@ -340,7 +351,7 @@ function state() {
   show(
     (current.write
       ? "TurnTether"
-      : current.desktopSteer ? "Desktop · live" : current.canReply
+      : current.desktopReply ? "Desktop · ready" : current.desktopSteer ? "Desktop · live" : current.canReply
         ? "Desktop"
         : "Desktop · view only") +
       " · " +
@@ -354,17 +365,48 @@ function composer(v) {
   const busy = v.status === "inProgress";
   const mode = !v.id ? "new" : v.canReply ? "reply" : busy ? "steer" : "send";
   const layout = v.desktopSteer ? (v.desktopQueue ? "desktopQueue" : "desktopSteer") : mode;
-  if (foot.dataset.mode === layout && $("textarea")) return;
+  const suggestion = !busy && typeof v.suggestion === "string" ? v.suggestion : "";
+  function hint(input) {
+    input.dataset.hint=suggestion;
+    input.setAttribute("aria-label",suggestion ? "Message. Press Space to accept the suggestion." : "Message");
+    input.title=suggestion ? (v.nativeSuggestion?"Desktop suggestion":"TurnTether suggestion") : "";
+    input.toggleAttribute("data-suggestion",!!suggestion);
+    input.placeholder=suggestion || input.dataset.normal;
+    input.rows=suggestion && !input.value ? Math.min(4,Math.max(2,Math.ceil(suggestion.length/35))) : 2;
+  }
+  if (foot.dataset.mode === layout && $("textarea") && !busy) {
+    hint($("textarea"));
+    enable(true);
+    return;
+  }
+  if (busy && foot.dataset.mode === layout && $("textarea")) { enable(true); return; }
   remember();
   foot.replaceChildren();
   foot.dataset.mode = layout;
   const input = element(foot, "textarea");
   input.rows = 2;
-  input.placeholder = v.desktopSteer && !v.desktopQueue ? "Steer active Desktop work…" : busy
+  input.dataset.normal = v.desktopSteer && !v.desktopQueue ? "Steer active Desktop work…" : busy
     ? "Correct this turn or queue the next…"
     : "Message Codex…";
   input.value = drafts.get(v.id || "new") || "";
-  input.oninput = () => {
+  hint(input);
+  function accept(e) {
+    if (input.value || !input.dataset.hint || e.isComposing || input.disabled) return;
+    e.preventDefault();
+    input.value=input.dataset.hint;
+    input.setSelectionRange(input.value.length,input.value.length);
+    input.dispatchEvent(new Event("input",{bubbles:true}));
+  }
+  input.onkeydown=e=>{
+    if(e.key===" "&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey)accept(e);
+  };
+  input.onbeforeinput=e=>{
+    if(e.data===" "&&e.inputType==="insertText"&&e.cancelable)accept(e);
+  };
+  input.oninput = e => {
+    if (!e.isComposing && input.value===" " && e.data===" " && input.dataset.hint && e.inputType==="insertText")
+      input.value=input.dataset.hint;
+    input.rows=input.value||!input.dataset.hint ? 2 : Math.min(4,Math.max(2,Math.ceil(input.dataset.hint.length/35)));
     remember();
     persist();
   };
@@ -409,20 +451,21 @@ function composer(v) {
   }
   function submit(action) {
     const text = input.value.trim();
-    if (!text) return;
+    if (!text) return receipt(input.dataset.hint ? "Press Space to accept the suggestion first." : "Enter a message first.",true);
     if (new TextEncoder().encode(text).length > 2200)
-      return show("Message is too long. Limit is 2,200 UTF-8 bytes.");
+      return receipt("Message is too long. Limit is 2,200 UTF-8 bytes.");
     if (
       action === "reply" &&
       !confirm(
-        "Continue this same conversation in TurnTether? Only proceed if Desktop has finished. Avoid sending from Desktop at the same time. This is a text-only reply.",
+        current?.desktopReply ? "Reply through Desktop using its current permissions? Codex may use tools and change files. Approvals stay on the PC." : "Continue this same conversation in TurnTether? Only proceed if Desktop has finished. Avoid sending from Desktop at the same time. This is a text-only reply.",
       )
     )
       return;
     call(action, {
       id: current?.id,
       turn: current?.turn,
-        desktop: current?.desktopSteer || undefined,
+      desktop: current?.desktopSteer || undefined,
+      desktopReply: current?.desktopReply || undefined,
       text,
       model: picker?.value || undefined,
       effort: thinking?.value || undefined,
@@ -517,8 +560,14 @@ function markdown(parent, text) {
 function render(v, cached = false) {
   clearTimeout(timeout);
   if (v.error) {
+    if(!pending){ show(v.error); return; }
     pending = false;
-    enable(false);
+    const unknown=/unknown|uncertain|cannot confirm|before trying again/i.test(v.error);
+    if(unknown)uncertain();
+    else {
+      enable(true);
+      receipt(v.error+" Draft kept.",true);
+    }
     show(v.error);
     return;
   }
@@ -531,6 +580,8 @@ function render(v, cached = false) {
     foot.replaceChildren();
     nav.replaceChildren();
     button(nav, "‹ Chats", list);
+    receipt(sendingAction==="queue" ? "Queued by Codex · Waiting for the current turn" :
+      sendingAction==="steer" ? "Correction received by Codex" : "Sent · Codex accepted your message");
     show("Accepted · waiting for Codex");
     return;
   }
@@ -588,6 +639,8 @@ function render(v, cached = false) {
     olderToken = null;
   }
   v.title = v.title || current.title;
+  if(v.status==="completed" && current?.status==="inProgress" && !$("#delivery").hasAttribute("data-error"))
+    receipt("Codex finished");
   current = v;
   pages[0] = v;
   save(v.id, pages);
@@ -663,6 +716,10 @@ function connect(index = 0) {
     }
     if (v.request !== request || v.sequence <= sequence) return;
     sequence = v.sequence;
+    if(v.received){
+      if(pending)receipt("PC received your message · Waiting for Codex…");
+      return;
+    }
     waiting = false;
     readRetries = 0;
     if (pending && v.id && !v.error && !v.accepted) {

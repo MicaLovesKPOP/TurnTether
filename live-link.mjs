@@ -22,9 +22,15 @@ export async function publishDesktop(dir, gateway) {
         if(body.length>4000)throw Error();
       }
       const {nonce,q}=await keys.open(body);
-      const data=q.action==="status"
+      let data;
+      try {
+        data=q.action==="status"
         ? {connected:gateway.connected(),ids:gateway.active()}
-        : await gateway.handle(q);
+          : await gateway.handle(q);
+      } catch(e) {
+        if(!(e instanceof ClientError))throw e;
+        data={rejection:e.message};
+      }
       res.end(await keys.seal({nonce,data}));
     }catch{res.writeHead(409);res.end();}
   });
@@ -54,6 +60,7 @@ export function desktopClient(dir){
     if(!res.ok)throw Error("Live request unavailable");
     const result=await keys.open(await res.text());
     if(result.nonce!==nonce)throw Error("Wrong response");
+    if(result.data?.rejection)throw new ClientError(result.data.rejection);
     return result.data;
   };
 }
@@ -78,6 +85,20 @@ export function combined(app,call){
           return {...saved,canReply:false,write:false};
         }
         throw new ClientError("Check Desktop history and queue before trying again.");
+      }
+    }
+    if(q.desktopReply===true && q.action==="reply"){
+      if(!live?.connected)throw new ClientError("Desktop disconnected. No reply sent.");
+      try {return await call(q);}
+      catch(e) {if(e instanceof ClientError)throw e;throw new ClientError("Delivery unknown. Check Desktop history before resending.");}
+    }
+    if(live?.connected && ["view","older"].includes(q.action)){
+      try {
+        const result=await call(q);
+        if(!result.unloaded)return result;
+      } catch {
+        const saved=await app.handle(q);
+        return {...saved,canReply:false,write:false};
       }
     }
     if(q.desktop)throw new ClientError("Live connection changed. Refresh first.");

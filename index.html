@@ -132,6 +132,18 @@
         margin-bottom: 14px;
       }
       nav:empty,
+      textarea[data-suggestion]::placeholder { color: #829593; opacity: 1; }
+      #delivery {
+        flex: none;
+        color: #a4f3d9;
+        border-left: 3px solid #85e6c6;
+        background: #10251e;
+        padding: 8px 12px;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+      }
+      #delivery[data-error] { color: #ffcebc; border-color: #ff916b; background: #301913; }
+      #delivery:empty { display: none; }
       footer:empty {
         display: none;
       }
@@ -246,6 +258,7 @@
     <div id="status" role="status"></div>
     <nav></nav>
     <main></main>
+    <div id="delivery" role="status" aria-live="polite"></div>
     <footer></footer>
     <script type="module" src="phone.mjs"></script>
   </body>

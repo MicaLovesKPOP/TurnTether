@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { localSuggestion } from "./suggestions.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -16,7 +17,7 @@ const safe = {
 };
 // Only a local controller subscribed to the same runtime can grant a live turn.
 // Never infer that permission from persisted history or an incoming phone request.
-export function companion(host, dir, liveTurn = () => false, shared = false) {
+export function companion(host, dir, liveTurn = () => false, shared = false, desktopOwner = false) {
   const owned = new Set(),
     partial = new Map();
   host.on("event", ({ method, params: p }) => {
@@ -208,13 +209,21 @@ export function companion(host, dir, liveTurn = () => false, shared = false) {
       }
     }
     chunks.push(page);
+    const ready = latest?.status === "completed" && !cursor && !offset;
+    const desktopReply = desktopOwner && ready && idle(listed) &&
+      listed.status.type === "idle" && listed.canAcceptDirectInput !== false &&
+      !(await queue(id)).length;
+    const suggestion = desktopReply || (ready && !shared && !pending.length && (write || idle(listed)))
+      ? localSuggestion(latest.items.findLast(i=>i.type==="agentMessage" && i.phase!=="commentary")?.text) : undefined;
     return {
+      ...(desktopReply ? {desktopReply:true} : {}),
+      ...(suggestion ? {suggestion} : {}),
       id,
       write,
       ...(desktopSteer ? { desktopSteer: true, desktopQueue: shared } : {}),
       model: models.get(id) || null,
       effort: efforts.get(id) || null,
-      canReply: !shared && !write && idle(listed) && latest?.status === "completed",
+      canReply: desktopReply || (!shared && !write && idle(listed) && latest?.status === "completed"),
       ...(!cursor && !offset && latest?.status === "completed"
         ? { choices: await catalog(), levels, primary }
         : {}),
@@ -332,7 +341,12 @@ export function companion(host, dir, liveTurn = () => false, shared = false) {
     } catch {
       throw new ClientError("Delivery uncertain. Check history first.");
     }
-    if (action === "reply") {
+    if (action === "reply" && desktopOwner) {
+      const t=await available(id);
+      check(q.desktopReply===true && idle(t) && t.status.type==="idle" &&
+        t.canAcceptDirectInput!==false,"Desktop changed. No reply sent.");
+      await assertQuiet(id,turn);
+    } else if (action === "reply") {
       let r;
       try {
         r = await rpc("thread/resume", {
@@ -390,11 +404,11 @@ export function companion(host, dir, liveTurn = () => false, shared = false) {
     else {
       await rpc("turn/start", {
         ...args,
-        environments: [],
+        ...(desktopOwner ? {} : {environments: []}),
         ...(q.model ? { model: q.model } : {}),
         ...(q.effort ? { effort: q.effort } : {}),
       });
-      if (action === "reply") owned.add(target);
+      if (action === "reply" && !desktopOwner) owned.add(target);
       if (q.model) {
         models.set(target, q.model);
         if (q.effort) efforts.set(target, q.effort);

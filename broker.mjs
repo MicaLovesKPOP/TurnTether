@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { once } from "node:events";
+import { predictions } from "./suggestions.mjs";
+import { companion } from "./companion.mjs";
+import { once, EventEmitter } from "node:events";
 import { WebSocket, WebSocketServer } from "ws";
 import { sharedSession } from "./shared.mjs";
 
@@ -19,7 +21,8 @@ export async function broker({url,token,threadId,dir,identity}) {
     server.close();
     throw Error("Account binding required");
   }
-  const selected=new Map();
+  const selected=new Map(), peers=new Set();
+  const hints=predictions();
   let connected=0;
   server.on("connection",client=>{
     const upstream = new WebSocket(url,{headers:{Authorization:"Bearer "+token},
@@ -39,6 +42,7 @@ export async function broker({url,token,threadId,dir,identity}) {
           reject(Error("Desktop response unknown"));
         },10000);
         pending.set(id,{resolve,reject,timer});
+        if(method==="turn/start")outgoing({id,method,params});
         upstream.send(JSON.stringify({id,method,params}));
       });
     }};
@@ -49,6 +53,18 @@ export async function broker({url,token,threadId,dir,identity}) {
           createHash("sha256").update(JSON.stringify([a.userId,a.account.workspaceName])).digest("hex")!==identity)
         throw Error("Desktop account changed");
     }
+    const events=new EventEmitter();
+    const idleApi=companion({on:events.on.bind(events),call:observer.call},dir,()=>false,true,true);
+    const idlePeer={checkAccount,idleApi,async loaded(id){
+      let cursor;
+      do{
+        const page=await observer.call("thread/loaded/list",{cursor,limit:100});
+        if(page.data?.includes(id))return true;
+        if(!page.nextCursor||cursor===page.nextCursor)return false;
+        cursor=page.nextCursor;
+      }while(!closed);
+      return false;
+    }};
     function forget(id){
       const entry=sessions.get(id);
       if(!entry)return;
@@ -58,6 +74,7 @@ export async function broker({url,token,threadId,dir,identity}) {
       for(const [request,key] of starts)if(key===id)starts.delete(request);
     }
     function outgoing(m){
+      hints.outgoing(m);
       if(m.method==="initialize")initId=m.id;
       const id=m.params?.threadId;
       if(m.method==="thread/unsubscribe")forget(id);
@@ -72,11 +89,14 @@ export async function broker({url,token,threadId,dir,identity}) {
       track.outgoing(m);
     }
     function incoming(m){
+      hints.incoming(m);
       if(!m.method && initId!=null && m.id===initId && m.result && !initialized){
         initialized=true;
         connected++;
+        if(identity && !threadId)peers.add(idlePeer);
       }
       if(m.method){
+
         const id=m.params?.threadId, entry=sessions.get(id);
         if(!entry)return;
         entry.session.event(m);
@@ -96,6 +116,7 @@ export async function broker({url,token,threadId,dir,identity}) {
     function stop(){
       if(closed)return;
       closed=true;
+      peers.delete(idlePeer);
       if(initialized)connected--;
       for(const id of sessions.keys())forget(id);
       for(const p of pending.values()){
@@ -132,6 +153,7 @@ export async function broker({url,token,threadId,dir,identity}) {
       try {
         const m=JSON.parse(packet);
         if(!m.method && String(m.id).startsWith("turntether-")){
+          if(starts.has(m.id))incoming(m);
           const p=pending.get(m.id);
           if(p){
             pending.delete(m.id);
@@ -154,7 +176,21 @@ export async function broker({url,token,threadId,dir,identity}) {
     async handle(q){
       if(q.action==="list")return {threads:[...selected.keys()].map(id=>({id,title:"Shared Desktop conversation"}))};
       const entry=selected.get(q.id);
-      if(!entry)throw Error("Desktop turn ended");
+      if(!entry){
+        const peer=peers.values().next().value;
+        if(!peer || !["view","older","reply"].includes(q.action) ||
+           (q.action==="reply" && q.desktopReply!==true))throw Error("Desktop turn ended");
+        await peer.checkAccount();
+        if(!(await peer.loaded(q.id))){
+          if(q.action==="reply")throw Error("Thread unloaded");
+          return {unloaded:true};
+        }
+        if(selected.has(q.id))throw Error("Desktop changed");
+        const result=await peer.idleApi.handle(q);
+        const prediction=result.desktopReply && hints.get(q.id,result.turn);
+        if(prediction){ result.suggestion=prediction; result.nativeSuggestion=true; }
+        return result;
+      }
       await entry.checkAccount();
       if(selected.get(q.id)!==entry)throw Error("Desktop changed");
       return entry.session.handle(q);

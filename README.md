@@ -2,8 +2,9 @@
 
 TurnTether lets you read Codex conversations on Android and reply from your phone when your Windows PC is online. Leave your existing VPN or ad blocker running. By default both devices connect out to ntfy.sh. You can also [choose private routes and automatic fallback](android.md#connection-order).
 
-**[AGPL-3.0-or-later](#license)** · **Android · 0.6.0-preview** · [Download APK](https://github.com/MicaLovesKPOP/TurnTether/releases/download/v0.6.0-preview/TurnTether.apk) · [Set up Windows](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
+**[AGPL-3.0-or-later](#license)** · **Android · 0.6.1-preview** · [Download APK](https://github.com/MicaLovesKPOP/TurnTether/releases/download/v0.6.1-preview/TurnTether.apk) · [Set up Windows](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
 
+- Press Space on an empty composer to accept a dim suggestion. Type instead to dismiss it. Check delivery beside the composer.
 - Reopen a recent conversation from the encrypted phone cache. Scroll up for earlier messages and distinguish progress updates from final answers.
 - Choose a model and a supported thinking level for a new message. Recover unfinished drafts after switching apps.
 - Reply in an eligible completed thread, or start a new text chat. Use [Desktop Live](android.md#desktop-live) to steer a running turn or queue the next message. Independently launched Desktop turns stay view only while running. An open Desktop session may hold a lock or need to reload before showing phone replies.
@@ -102,7 +103,7 @@ TurnTether shows the [thinking levels supported by each model](android.md#thinki
 | Codex Mobile Bridge | **Supported approvals and questions.** Tool details on demand. |
 | LooPilot | **Approvals.** Session messages and progress. |
 
-Independent TurnTether [replies](android.md#reply-in-an-existing-chat) use a read-only sandbox. Project file browsing is [under consideration](ROADMAP.md#under-consideration). A general PC file manager is [out of scope](ROADMAP.md#out-of-scope).
+Desktop Live replies use Desktop permissions. Independent TurnTether [replies](android.md#reply-in-an-existing-chat) use a read-only sandbox. Project file browsing is [under consideration](ROADMAP.md#under-consideration). A general PC file manager is [out of scope](ROADMAP.md#out-of-scope).
 
 </details>
 

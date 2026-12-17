@@ -68,3 +68,54 @@ test("lost Desktop link permits history but cannot replay a live action on the i
   assert.equal((await api.view(randomUUID())).saved,true);
   await assert.rejects(api.handle({desktop:true,action:"queue"}),/Refresh/);
 });
+
+import { predictions,localSuggestion } from "./suggestions.mjs";
+test("suggestions require a matching source turn and explicit prediction fork",()=>{
+  const hints=predictions();
+  const parent=randomUUID(), turn=randomUUID(), fork=randomUUID();
+  const msg=(method,params)=>hints.incoming({method,params});
+  const result=()=>{
+    hints.incoming({id:42,result:{thread:{id:fork,ephemeral:true,forkedFromId:parent}}});
+    msg("item/completed",{threadId:fork,item:{type:"agentMessage",text:"A suggestion"}});
+    msg("turn/completed",{threadId:fork,turn:{status:"completed",id:randomUUID()}});
+  };
+  const request={id:42,method:"thread/fork",params:{threadId:parent,ephemeral:true,lastTurnId:turn}};
+  hints.outgoing(request);result();
+  assert.equal(hints.get(parent,turn),undefined);
+  request.params.experimentalPredictionMode=true;
+  hints.outgoing(request);result();
+  assert.equal(hints.get(parent,turn),"A suggestion");
+  assert.equal(hints.get(parent,randomUUID()),undefined);
+  msg("turn/started",{threadId:parent});
+  assert.equal(hints.get(parent,turn),undefined);
+  assert.equal(localSuggestion("**Next is #6 — Tracks.** Check free space."),"Please continue with #6 — Tracks.");
+});
+
+test("idle Desktop reply stays on its owner and checks state again before starting",async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"tt-reply-"));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const {companion}=await import("./companion.mjs");
+  const id=randomUUID(),turn=randomUUID(),starts=[];
+  let queued=false;
+  const host={on(){},async call(method,p){
+    if(method==="thread/list")return {data:[{id,status:{type:"idle"}}]};
+    if(method==="thread/queue/list")return {data:queued?[{}]:[]};
+    if(method==="thread/turns/list")return {data:[{id:turn,items:[{type:"agentMessage",text:"Next is #6 — Tracks."}],status:"completed"}]};
+    if(method==="turn/start"){starts.push(p);return {};}
+    if(method==="model/list")return {data:[]};
+    throw Error("Unexpected "+method);
+  }};
+  const api=companion(host,dir,()=>false,true,true);
+  assert.equal((await api.view(id)).desktopReply,true);
+  assert.equal((await api.view(id)).suggestion,"Please continue with #6 — Tracks.");
+  const send=extra=>api.handle({id,turn,action:"reply",text:"hello",request:randomUUID(),...extra});
+  await assert.rejects(send({}));
+  await assert.rejects(send({desktopReply:true,turn:randomUUID()}));
+  queued=true;
+  await assert.rejects(send({desktopReply:true}));
+  queued=false;
+  await send({desktopReply:true});
+  assert.equal(starts.length,1);
+  assert.equal(starts[0].threadId,id);
+  assert(!("environments" in starts[0]));
+});

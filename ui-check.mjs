@@ -55,6 +55,20 @@ async function run(){
  if(thinking.value!=="high")throw Error("saved level");
  model.value="second-model";model.onchange();
  if(thinking.value!=="low"||thinking.options.length!==2)throw Error("model change");
+ const hint="Please continue.";
+ if(input().placeholder!==hint||input().value)throw Error("ghost text");
+ input().dispatchEvent(new KeyboardEvent("keydown",{key:" ",cancelable:true}));
+ if(input().value!==hint)throw Error("space");
+ input().value="typed";input().dispatchEvent(new Event("input"));
+ if(input().matches(":placeholder-shown"))throw Error("visible while typing");
+ input().value="";input().dispatchEvent(new Event("input"));
+ if(!input().matches(":placeholder-shown")||input().placeholder!==hint)throw Error("restore");
+ input().dispatchEvent(new InputEvent("beforeinput",{inputType:"insertText",data:" ",cancelable:true}));
+ if(input().value!==hint)throw Error("mobile space");
+ window.confirm=()=>true;
+ await button("Reply");
+ await wait(()=>document.querySelector("#delivery").textContent.includes("No reply sent"));
+ if(input().disabled||input().value!==hint||document.querySelector("footer button").disabled)throw Error("stuck reply");
  const before=window.saved;
  input().value="offline draft";input().dispatchEvent(new Event("input"));
  await wait(()=>window.saved&&window.saved!==before);
@@ -125,11 +139,13 @@ const server = http.createServer(async (req, res) => {
         ],
         more: null,
       };
+    else if (q.action === "reply") v={error:"No reply sent."};
     else if (q.action === "view")
       v = {
         id: "old",
         title: "Full title",
         canReply: true,
+        suggestion:"Please continue.",
         model: "test-model",
         choices: ["test-model", "second-model"],
         effort: "high",
@@ -228,7 +244,7 @@ fs.rmSync(dir, {
 });
 console.log(
   pass
-    ? "PASS browser pairing, priorities, private fallback, safe history, composer, no replay after ACK loss"
+    ? "PASS browser pairing, priorities, private fallback, safe history, Space, mobile input, failed reply recovery, composer, no replay after ACK loss"
     : "FAILED browser test",
 );
 process.exitCode = pass ? 0 : 1;
