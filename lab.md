@@ -1,0 +1,78 @@
+# TurnTether lab guide and evidence
+
+[Project home](README.md) · [Acceptance rules](rulebook.md)
+
+Tested 17 December 2026 on Windows, Node 24.19.0, Desktop 26.1212.5555.0 and its bundled Codex 0.178.0-alpha.5. This is a disposable test harness. No phone UI or permanent service is installed.
+
+## Test delivery recovery
+
+Run `node --test delivery.test.mjs` with Node 24. No account or Codex installation is needed for these unit tests. Keep `delivery.mjs` beside `lab.mjs`.
+
+## Run the protocol lab
+
+Use Node 24 on Windows. From this folder, pass the absolute path of the Desktop installation's resources/codex.exe as the first argument. The PowerShell example uses the executable of a running bundled Codex process. It leaves the running process alone.
+
+~~~powershell
+$exe = Get-Process -Name codex | Where-Object { $_.Path -like '*\OpenAI.Codex_*\app\resources\codex.exe' } | Select-Object -First 1 -ExpandProperty Path
+if (!$exe) { throw 'No bundled Codex executable found' }
+node .\lab.mjs $exe
+node .\lab.mjs $exe --duplicate-probe
+~~~
+
+Each invocation uses a fresh temporary Codex home, an independent child server with token-authenticated loopback WebSockets, and a loopback HTTP fixture generating deterministic Responses events. Do not expose either port. The clients are separate WebSocket connections in one Node process. The model issues no tool calls. The harness cleans up its own child and temporary directory on normal completion. If interrupted, inspect the test's turntether- temporary folder. The protocol-only runs use Node built-ins.
+
+## Windows Desktop
+
+Use the Windows Store build tested above, Node 24, Python 3.11 on PATH, Windows PowerShell with UI Automation and a local checkout. Use a disposable Windows environment with an English interface. From the repository root, set `$exe` as shown above, then run each test separately.
+
+~~~powershell
+npm ci --ignore-scripts --no-audit --no-fund
+node .\lab.mjs $exe --desktop
+node .\lab.mjs $exe --desktop --send-test
+~~~
+
+The Desktop path requires the pinned [ws](https://github.com/websockets/ws) dependency. The Python launcher creates a separate Win32 desktop without switching to it. It confines the new process tree to a temporary job. The UI Automation script operates only on the test process, skips onboarding and selects the synthetic conversation. It checks accessibility labels, without taking screenshots or using the system keyboard or clipboard.
+
+The test passes a random loopback URL and disposable profile paths only to the fixture. The local adapter forwards a narrow set of requests to the authenticated child runtime. It subscribes to the test thread after Desktop reads it. It refuses general setup and send requests. The optional fourth turn permits one matching text submission for the fixture thread and forwards only the thread and test input. The adapter is a development tool. Never expose it to other devices or point it at personal data. A separate desktop isolates windows, not the Windows account or all operating system effects.
+
+Close or stop the test if its isolation conditions are unavailable. The job ends when the launcher closes. On unexpected termination, check for leftover test processes before removing that run's temporary directory. No startup registration or change to the regular Desktop connection is required. Remove the local checkout and test dependencies to uninstall.
+
+### What the test established on 2026-12-17
+
+Two successive four-turn trials passed on the tested build, including one after tightening the request filter. Earlier failures are recorded below.
+
+The first startup handshake alone produced no conversation. A direct thread link triggered a read, but reading alone did not establish a subscription. An early attempt to open the thread also timed out during onboarding. The current checks require an actual conversation selection and a read of turn history.
+
+The Desktop test held generation open until UI Automation found the steering message. It then required the queued follow-up, its reply, and the next message and reply after the simulated phone disconnected. The model was a local fixture throughout.
+
+The reverse probe first failed when the forwarded text did not exactly match the expected string. The revised test uses a simple alphanumeric marker and permits surrounding whitespace. The first test used an underscore in the marker. The successful probe changed both the marker and the whitespace check, so the precise cause is unresolved. It requires the UI to invoke Send, the server to accept the Desktop request, the simulated phone to receive the new user item and the fixture window to show the fourth turn's reply. Both clients must return identical four-turn histories. The test strips unrelated Desktop options before forwarding the text. It does not validate normal account permissions, tool calls, attachments or model settings.
+
+The new profile showed a Windows setup notice. Do not complete setup or grant system permissions for this test. The adapter rejects setup requests. Treat a timeout as a failed check, even if the Desktop handshake succeeded. Recheck labels and protocol compatibility after app updates.
+
+## Protocol baseline
+
+All five exited 0 with three turns and matching history. Trial 1 probed duplicate insertion and removed the extra queued record before releasing the held response. Trials 2–5 discarded the submission acknowledgement inside the client. The phone client's connection closed and a fresh client checked the pending queue before execution and the recorded clientId afterward. This simulates a dropped acknowledgement, not a radio or host failure.
+
+| Condition | Observed |
+| --- | --- |
+| Join after first partial text | Same active turn ID, missing earlier partial text |
+| Observer subscribed before first text | Replayed missing sample using buffer and cursor |
+| Steering against stale turn ID | Rejected |
+| Steer active turn | Main client received user item, fixture received steer, turn ID unchanged |
+| Native queue while active | Main saw pending record and queue notification |
+| Reconnect while pending | One queued item, same turn |
+| Completion | Server automatically launched queued turn, exactly one follow-up fixture request |
+| Replay consumed queue start | Rejected |
+| Disconnect phone and observer | Main completed third turn, returning client matched history |
+
+## Findings for implementation
+
+1. Keep one server as the sole writer. The running Desktop server used private stdio. Its managed socket was unavailable. A fresh Desktop process used a child-only WebSocket setting to reach the disposable server. This does not attach to an existing stdio session. Never change the current process or persist a global override.
+2. Subscribe after the thread is persisted. An early attempt to resume an empty thread failed because there was no stored rollout. In this experiment a separate observer joined after the first request began and before the fixture released the first delta. A production integration should capture events from the first connection. Late observer attachment cannot recover earlier deltas through this buffer.
+3. Enforce expectedTurnId on steering. A successful steer can preempt model generation within the turn. Use the native queue to wait for completion. Never infer completion from an empty queue alone.
+4. Give each user action a stable ID before transmission. Raw queue/add accepted two records with the same clientUserMessageId. The exclusive local claim file prevents a second submission from the same ledger. Reconcile queue clientUserMessageId and historical userMessage.clientId. Preserve uncertain status without resending. Recovery scans up to 100 pages of 25 entries per endpoint and stops on invalid or repeated cursors. Keep the same request body and private claim directory across retries. A recorded receipt means the user message exists, not that the work succeeded. Production still needs retention and process-crash tests.
+5. The observer retains 512 deltas in memory. Treat an epoch change or cursor gap as requiring authoritative history. Missing partial output may require waiting for item completion. Never assume a complete transcript after a gap.
+
+## Remaining qualification
+
+Verify long histories, pending approvals, normal startup after exit, sleep, updates, abrupt disconnects, and real Android access over a private authenticated link. No production profile or remote model was used. Reopening an existing signed-in session through a shared transport remains unverified.

@@ -1,25 +1,27 @@
 # TurnTether
 
-Follow and steer a running Codex conversation across devices. The current proof of concept tests the protocol with a simulated phone and a local model fixture.
+TurnTether is a [Mica Labs](https://github.com/MicaLovesKPOP) project for people who want to follow a running Codex conversation from their phone. Steer when the agent needs a correction now, or queue the next request while it finishes.
 
-Tested 17 December 2026 on Windows, Node 24.19.0, Desktop 26.1212.5555.0 and its bundled Codex 0.178.0-alpha.5. This is a disposable test harness. No phone UI or permanent service is installed.
+**Private developer preview.** The Windows lab uses a real Codex Desktop window, a simulated phone and a local model fixture. There is no Android download or remote service yet. The lab starts a separate instance. It cannot attach to your running Desktop session.
 
-## Test delivery recovery
+**[Inspect the Desktop results](lab.md#windows-desktop)**
 
-Run `node --test delivery.test.mjs` with Node 24. No account or Codex installation is needed for these unit tests. Keep `delivery.mjs` beside `lab.mjs`.
+## Start here
 
-## Run the protocol lab
+| I want to… | Go to |
+| --- | --- |
+| Understand what works today | [Tested behavior](#tested-behavior) |
+| Choose a mobile client | [Compare options](#comparing-mobile-access-to-codex) |
+| Reproduce the tests | [Lab guide](lab.md) |
+| Work on TurnTether | [Project rulebook](rulebook.md) |
 
-Use Node 24 on Windows. From this folder, pass the absolute path of the Desktop installation's resources/codex.exe as the first argument. The PowerShell example uses the executable of a running bundled Codex process. It leaves the running process alone.
+## Tested behavior
 
-~~~powershell
-$exe = Get-Process -Name codex | Where-Object { $_.Path -like '*\OpenAI.Codex_*\app\resources\codex.exe' } | Select-Object -First 1 -ExpandProperty Path
-if (!$exe) { throw 'No bundled Codex executable found' }
-node .\lab.mjs $exe
-node .\lab.mjs $exe --duplicate-probe
-~~~
+- Join a running turn and reject a correction aimed at an outdated turn.
+- Queue a follow-up, disconnect, then reconcile delivery against the queue and conversation history.
+- See a steering message in the running Desktop conversation, then send a reply from its composer and verify matching histories on both clients.
 
-Each invocation uses a fresh temporary Codex home, an independent child server with token-authenticated loopback WebSockets, and a loopback HTTP fixture generating deterministic Responses events. Do not expose either port. The clients are separate WebSocket connections in one Node process. The model issues no tool calls. The harness cleans up its own child and temporary directory on normal completion. If interrupted, inspect the test's turntether- temporary folder. No npm dependencies.
+A late connection can miss text that has already streamed. The lab keeps a short buffer for reconnects. A lost buffer or an uncertain submission needs reconciliation before the client can safely continue.
 
 <!-- comparison:start -->
 ## Comparing mobile access to Codex
@@ -28,7 +30,7 @@ Each invocation uses a fresh temporary Codex home, an independent child server w
 
 | Option | Phone access | What happens during active work? | Main limitation |
 | --- | --- | --- | --- |
-| **[TurnTether](#final-five-run-series)** | Simulated phone client | A second client steered the same turn and queued a follow-up. Both clients saw matching history after reconnecting. | Protocol tests only. Real Desktop and Android integration are unverified. |
+| **[TurnTether](lab.md#windows-desktop)** | Simulated phone client | Desktop displayed live steering and a queued follow-up. Its composer sent a message back to the simulated phone. | Isolated Windows lab. No physical phone or everyday account tested. |
 | [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | ChatGPT for Android or iOS | Steer active work, answer questions and approve actions on the connected host. | Requires a supported device, account pairing and an online host. |
 | [LooPilot](https://github.com/huangbwww/LooPilot) | Android APK or web app | Follow local sessions and send instructions through a separate bridge. | Desktop may miss turns started from the phone. |
 | [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | Installable web app over Tailscale | Queue a follow-up when another client controls the conversation. | Delivery can wait until Desktop releases the conversation. |
@@ -36,33 +38,19 @@ Each invocation uses a fresh temporary Codex home, an independent child server w
 
 **Steering** changes the current turn. **Queueing** saves a message for a later turn. The distinction matters when you need to correct a running task before it finishes.
 
-TurnTether results come from the lab below. The other rows summarize linked project documentation. They have not all undergone the same tests.
+TurnTether results come from the [lab guide](lab.md). The other rows summarize linked project documentation. They have not all undergone the same tests.
 <!-- comparison:end -->
 
-## Final five-run series
+## Project map and next steps
 
-All five exited 0 with three turns and matching history. Trial 1 probed duplicate insertion and removed the extra queued record before releasing the held response. Trials 2–5 discarded the submission acknowledgement inside the client. The phone client's connection closed and a fresh client checked the pending queue before execution and the recorded clientId afterward. This simulates a dropped acknowledgement, not a radio or host failure.
+[lab.mjs](lab.mjs) drives synthetic turns. [delivery.mjs](delivery.mjs) checks whether a message was already sent. [desktop.mjs](desktop.mjs) connects the disposable Desktop instance to the same test server.
 
-| Condition | Observed |
-| --- | --- |
-| Join after first partial text | Same active turn ID, missing earlier partial text |
-| Observer subscribed before first text | Replayed missing sample using buffer and cursor |
-| Steering against stale turn ID | Rejected |
-| Steer active turn | Main client received user item, fixture received steer, turn ID unchanged |
-| Native queue while active | Main saw pending record and queue notification |
-| Reconnect while pending | One queued item, same turn |
-| Completion | Server automatically launched queued turn, exactly one follow-up fixture request |
-| Replay consumed queue start | Rejected |
-| Disconnect phone and observer | Main completed third turn, returning client matched history |
+Next we need to test long conversations, approvals and recovery after a host restart. Android pairing and real cellular reconnects remain planned.
 
-## Findings for implementation
+## Participation, credits and rights
 
-1. Keep one server as the sole writer. The running Desktop server used private stdio. Its managed socket was unavailable. The installed Desktop build contains a WebSocket URL option, but connecting the real GUI to a shared server remains unverified. Never change the current process or persist a global override.
-2. Subscribe after the thread is persisted. An early attempt to resume an empty thread failed because there was no stored rollout. In this experiment a separate observer joined after the first request began and before the fixture released the first delta. A production integration should capture events from the first connection. Late observer attachment cannot recover earlier deltas through this buffer.
-3. Enforce expectedTurnId on steering. A successful steer can preempt model generation within the turn. Use the native queue to wait for completion. Never infer completion from an empty queue alone.
-4. Give each user action a stable ID before transmission. Raw queue/add accepted two records with the same clientUserMessageId. The exclusive local claim file prevents a second submission from the same ledger. Reconcile queue clientUserMessageId and historical userMessage.clientId. Preserve uncertain status without resending. Recovery scans up to 100 pages of 25 entries per endpoint and stops on invalid or repeated cursors. Keep the same request body and private claim directory across retries. A recorded receipt means the user message exists, not that the work succeeded. Production still needs retention and process-crash tests.
-5. The observer retains 512 deltas in memory. Treat an epoch change or cursor gap as requiring authoritative history. Missing partial output may require waiting for item completion. Never assume a complete transcript after a gap.
+Collaborators can [report a problem](https://github.com/MicaLovesKPOP/TurnTether/issues) with the runtime version, test command and a minimal reproduction. Keep account data, private chats and credentials out of reports. Send sensitive findings privately to the owner.
 
-## Remaining qualification
+**AI disclosure.** [Mekalori](https://github.com/Mekalori) is the AI contributor. GPT-6.3 Astra was used for implementation, testing and documentation. [MicaLovesKPOP](https://github.com/MicaLovesKPOP) owns this [repository](https://github.com/MicaLovesKPOP/TurnTether) and makes product and release decisions.
 
-Use a separate Windows test environment with an isolated Desktop profile. Verify the actual GUI accepts the shared transport, shows cross-client steering, and remains usable if the companion dies. Check normal startup after exit, sleep and update. Test long histories, pending approvals, concurrent send attempts and reconnects on the physical Android device over a private authenticated link. Testing used a simulated model and two protocol clients. Desktop GUI and mobile network tests remain outstanding.
+No public license or distribution terms have been set. Third-party dependencies retain their own licenses. TurnTether is an independent project.
