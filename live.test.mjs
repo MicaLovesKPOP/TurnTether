@@ -69,7 +69,7 @@ test("lost Desktop link permits history but cannot replay a live action on the i
   await assert.rejects(api.handle({desktop:true,action:"queue"}),/Refresh/);
 });
 
-import { predictions,localSuggestion } from "./suggestions.mjs";
+import { predictions } from "./suggestions.mjs";
 test("suggestions require a matching source turn and explicit prediction fork",()=>{
   const hints=predictions();
   const parent=randomUUID(), turn=randomUUID(), fork=randomUUID();
@@ -88,7 +88,22 @@ test("suggestions require a matching source turn and explicit prediction fork",(
   assert.equal(hints.get(parent,randomUUID()),undefined);
   msg("turn/started",{threadId:parent});
   assert.equal(hints.get(parent,turn),undefined);
-  assert.equal(localSuggestion("**Next is #6 — Tracks.** Check free space."),"Please continue with #6 — Tracks.");
+});
+
+test("native suggestions match the exact chat and turn and respect withdrawals",()=>{
+  const hints=predictions(),threadId=randomUUID(),turn=randomUUID();
+  const update=(sourceTurnId,result)=>hints.incoming({method:"thread/prediction/updated",params:{threadId,sourceTurnId,result}});
+  hints.incoming({method:"turn/completed",params:{threadId,turn:{status:"completed",id:turn}}});
+  const result={type:"completed",text:"Check #11 next."};
+  update(turn,result);
+  update(randomUUID(),{...result,text:"Stale"});
+  assert.equal(hints.get(threadId,turn),result.text);
+  assert.equal(hints.get(randomUUID(),turn),undefined);
+  for(const withdrawn of [{type:"failed"},{type:"completed",text:null},{type:"completed",text:" "}]){
+    update(turn,result);
+    update(turn,withdrawn);
+    assert.equal(hints.get(threadId,turn),undefined);
+  }
 });
 
 test("idle Desktop reply stays on its owner and checks state again before starting",async t=>{
@@ -107,7 +122,7 @@ test("idle Desktop reply stays on its owner and checks state again before starti
   }};
   const api=companion(host,dir,()=>false,true,true);
   assert.equal((await api.view(id)).desktopReply,true);
-  assert.equal((await api.view(id)).suggestion,"Please continue with #6 — Tracks.");
+  assert.equal((await api.view(id)).suggestion,undefined);
   const send=extra=>api.handle({id,turn,action:"reply",text:"hello",request:randomUUID(),...extra});
   await assert.rejects(send({}));
   await assert.rejects(send({desktopReply:true,turn:randomUUID()}));

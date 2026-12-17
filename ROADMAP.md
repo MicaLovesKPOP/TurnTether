@@ -1,6 +1,6 @@
 # TurnTether feature roadmap
 
-**Android and Windows · 0.6.2-preview · 17 December 2026**
+**Android and Windows · 0.6.3-preview · 17 December 2026**
 
 The goal is to leave a task running in Codex Desktop, pick up the same conversation on Android, correct it or answer a question, and return to the PC with one coherent history. The PC runs Codex. The phone should be free to disconnect at any time.
 
@@ -34,7 +34,7 @@ The [Android guide](android.md) explains how to use the preview. The [lab guide]
 | Read long answers | **Today** · Earlier pages, basic Markdown, tables, code and progress labels. **Planned** · Search within a chat, copy code or messages and collapse lengthy progress updates. |
 | Return to a chat | **Today** · Cached pages, earlier history and a jump to the latest messages. **Planned** · Restore the reading position and mark messages received while away. |
 | Choose how Codex responds | **Today** · Select a model and one of its supported thinking levels before sending. Saved settings appear when available. **Planned** · Distinguish the active turn’s settings from the next turn’s selection when the runtime reports both. |
-| Prepare follow-ups | **Today** · Space to accept a suggested prompt, drafts and explicit phone-side queueing. **Planned** · Inspect, edit and reorder pending messages where Codex supports it. Show which settings will apply. |
+| Prepare follow-ups | **Today** · Tab or Space to accept a Desktop suggestion when available, drafts and explicit phone-side queueing. **Planned** · Inspect, edit and reorder pending messages where Codex supports it. Show which settings will apply. |
 | Send longer prompts | **Today** · Up to 2,200 UTF-8 bytes. **Planned** · Show remaining capacity and support longer messages on capable routes without splitting a prompt into multiple turns. |
 
 ## Tools and files

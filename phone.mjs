@@ -403,11 +403,11 @@ function composer(v) {
   const busy = v.status === "inProgress";
   const mode = !v.id ? "new" : v.canReply ? "reply" : busy ? "steer" : "send";
   const layout = v.desktopSteer ? (v.desktopQueue ? "desktopQueue" : "desktopSteer") : mode;
-  const suggestion = !busy && typeof v.suggestion === "string" ? v.suggestion : "";
+  const suggestion = v.status==="completed" && v.nativeSuggestion===true && typeof v.suggestion === "string" && v.suggestion.trim() ? v.suggestion : "";
   function hint(input) {
     input.dataset.hint=suggestion;
-    input.setAttribute("aria-label",suggestion ? "Message. Press Space to accept the suggestion." : "Message");
-    input.title=suggestion ? (v.nativeSuggestion?"Desktop suggestion":"TurnTether suggestion") : "";
+    input.setAttribute("aria-label",suggestion ? "Message. Press Tab or Space to accept the suggestion." : "Message");
+    input.title=suggestion ? "Desktop suggestion" : "";
     input.toggleAttribute("data-suggestion",!!suggestion);
     input.placeholder=suggestion || input.dataset.normal;
     input.rows=suggestion && !input.value ? Math.min(4,Math.max(2,Math.ceil(suggestion.length/35))) : 2;
@@ -436,7 +436,7 @@ function composer(v) {
     input.dispatchEvent(new Event("input",{bubbles:true}));
   }
   input.onkeydown=e=>{
-    if(e.key===" "&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey)accept(e);
+    if((e.key===" "||e.key==="Tab") && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat)accept(e);
   };
   input.onbeforeinput=e=>{
     if(e.data===" "&&e.inputType==="insertText"&&e.cancelable)accept(e);
@@ -489,7 +489,7 @@ function composer(v) {
   }
   function submit(action) {
     const text = input.value.trim();
-    if (!text) return receipt(input.dataset.hint ? "Press Space to accept the suggestion first." : "Enter a message first.",true);
+    if (!text) return receipt(input.dataset.hint ? "Press Tab or Space to accept the suggestion first." : "Enter a message first.",true);
     if (new TextEncoder().encode(text).length > 2200)
       return receipt("Message is too long. Limit is 2,200 UTF-8 bytes.");
     const args={

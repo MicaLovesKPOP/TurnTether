@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { localSuggestion } from "./suggestions.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -213,11 +212,8 @@ export function companion(host, dir, liveTurn = () => false, shared = false, des
     const desktopReply = desktopOwner && ready && idle(listed) &&
       listed.status.type === "idle" && listed.canAcceptDirectInput !== false &&
       !(await queue(id)).length;
-    const suggestion = desktopReply || (ready && !shared && !pending.length && (write || idle(listed)))
-      ? localSuggestion(latest.items.findLast(i=>i.type==="agentMessage" && i.phase!=="commentary")?.text) : undefined;
     return {
       ...(desktopReply ? {desktopReply:true} : {}),
-      ...(suggestion ? {suggestion} : {}),
       id,
       write,
       ...(desktopSteer ? { desktopSteer: true, desktopQueue: shared } : {}),

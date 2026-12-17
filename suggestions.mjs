@@ -50,23 +50,15 @@ export function predictions() {
       }
       if(m.method==="turn/started"){latest.delete(p.threadId);hints.delete(p.threadId);}
       if(m.method==="turn/completed"&&p.turn?.status==="completed")remember(latest,p.threadId,p.turn.id);
-      if(m.method==="thread/prediction/updated"&&p.result?.type==="completed")
-        save(p.threadId,p.sourceTurnId,p.result.text);
+      if(m.method==="thread/prediction/updated" && p.sourceTurnId){
+        const known=latest.get(p.threadId);
+        if(known && known!==p.sourceTurnId)return;
+        if(hints.get(p.threadId)?.turn===p.sourceTurnId)hints.delete(p.threadId);
+        const text=p.result?.text;
+        if(p.result?.type==="completed" && typeof text==="string" && text.trim() && text.length<=500)
+          remember(hints,p.threadId,{turn:p.sourceTurnId,text});
+      }
     },
     get(id,turn){const hint=hints.get(id);return hint?.turn===turn?hint?.text:undefined;}
   };
-}
-
-// A local draft is simply an editing aid. Never infer consent or approval.
-export function localSuggestion(text){
-  if(typeof text!=="string"||!text.trim())return;
-  const last=text.slice(-1800).replace(/[*_`]/g,"").trim();
-  const next=last.match(/(?:^|\n)\s*(?:next(?: step)?(?: is| up)?|up next)\s*[:–—-]?\s*(#[0-9]+\s*[–—:-]\s*[^.?!\n]{1,70})(?:[.?!\n]|$)/i);
-  if(next)return "Please continue with "+next[1].trim()+".";
-  if(last.endsWith("?"))return "What would you recommend, and why?";
-  if(/\b(?:failed|blocked|unresolved|couldn.t|unable to)\b/i.test(last))
-    return "What caused the issue, and how would you fix it?";
-  if(/\b(?:next|remaining|still need|pending)\b/i.test(last))
-    return "Please walk me through the next step.";
-  return "What would you recommend doing next?";
 }

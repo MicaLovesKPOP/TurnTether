@@ -8,7 +8,7 @@ import os from "node:os";
 import { wire } from "./wire.mjs";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "turntether-edge-"));
 const link = await wire("1".repeat(32), 1);
-let sequence = 0;
+let sequence = 0, views = 0;
 const test = `
 window.attempts=[];window.writes=0;
 window.Android={saveRoutes:()=>{},cache:data=>window.saved=data,load:()=>"",save:()=>{},publish:async(topic,packet,id)=>{
@@ -51,15 +51,22 @@ async function run(){
  await button("Old chat");await wait(()=>document.querySelector("article"));
  if(document.querySelectorAll("article").length!==3||!document.querySelector("article b")?.textContent.includes("catalogue")||!document.querySelector("article h3")||document.querySelectorAll("td").length!==2)throw Error("broken transcript");
  if(!input()||!document.querySelector("select")||!document.querySelector(".title").parentNode.textContent.includes("test-model")||document.querySelector("svg"))throw Error("bad read view");
+ const tab=(options={})=>input().dispatchEvent(new KeyboardEvent("keydown",{key:"Tab",cancelable:true,...options}));
+ if(input().dataset.hint||input().value||!tab()||input().value)throw Error("legacy suggestion");
+ await button("Refresh");await wait(()=>input()?.dataset.hint==="Please continue.");
  const [model,thinking]=document.querySelectorAll("select");
  if(thinking.value!=="high")throw Error("saved level");
  model.value="second-model";model.onchange();
  if(thinking.value!=="low"||thinking.options.length!==2)throw Error("model change");
  const hint="Please continue.";
+ if(!tab({shiftKey:true})||!tab({ctrlKey:true})||!tab({isComposing:true})||input().value)throw Error("modified tab");
+ if(tab()||input().value!==hint||input().selectionStart!==hint.length)throw Error("tab");
+ input().value="";input().dispatchEvent(new Event("input"));
  if(input().placeholder!==hint||input().value)throw Error("ghost text");
  input().dispatchEvent(new KeyboardEvent("keydown",{key:" ",cancelable:true}));
  if(input().value!==hint)throw Error("space");
  input().value="typed";input().dispatchEvent(new Event("input"));
+ if(!tab()||input().value!=="typed")throw Error("draft tab");
  if(input().matches(":placeholder-shown"))throw Error("visible while typing");
  input().value="";input().dispatchEvent(new Event("input"));
  if(!input().matches(":placeholder-shown")||input().placeholder!==hint)throw Error("restore");
@@ -154,7 +161,7 @@ const server = http.createServer(async (req, res) => {
         title: "Full title",
         canReply: true,
         turn:"old-turn",
-        suggestion:"Please continue.",
+        nativeSuggestion:++views>1, suggestion:views===1?"Legacy fallback":"Please continue.",
         model: "test-model",
         choices: ["test-model", "second-model"],
         effort: "high",
@@ -253,7 +260,7 @@ fs.rmSync(dir, {
 });
 console.log(
   pass
-    ? "PASS browser pairing, priorities, private fallback, safe history, Space, mobile input, failed reply recovery, composer, no replay after ACK loss"
+    ? "PASS browser pairing, priorities, private fallback, safe history, native-only hints, Tab, Space, mobile input, failed reply recovery, composer, no replay after ACK loss"
     : "FAILED browser test",
 );
 process.exitCode = pass ? 0 : 1;
