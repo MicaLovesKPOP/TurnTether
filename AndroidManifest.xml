@@ -1,5 +1,5 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.turntether.phone" android:versionCode="7" android:versionName="0.5.0-preview">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.turntether.phone" android:versionCode="8" android:versionName="0.6.0-preview">
  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <application android:allowBackup="false" android:label="TurnTether" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">

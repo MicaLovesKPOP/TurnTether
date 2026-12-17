@@ -16,7 +16,7 @@ export async function checkShared({root,shared, threadId, main, history, desktop
   const physical = process.argv.includes("--physical-test");
   let key, corrected = false, disconnected;
   const transport = channel({
-    view: shared.view,
+    view: id=>shared.view(id),
     async handle(q) {
       if (q.action === "steer" && (corrected || q.text !== "DesktopCorrection"))
         throw Error("Expected DesktopCorrection");

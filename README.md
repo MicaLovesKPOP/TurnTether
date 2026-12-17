@@ -2,11 +2,13 @@
 
 TurnTether lets you read Codex conversations on Android and reply from your phone when your Windows PC is online. Leave your existing VPN or ad blocker running. By default both devices connect out to ntfy.sh. You can also [choose private routes and automatic fallback](android.md#connection-order).
 
-**[AGPL-3.0-or-later](#license)** · **Android · 0.5.0-preview** · [Build and pair](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
+**[AGPL-3.0-or-later](#license)** · **Android · 0.6.0-preview** · [Download APK](https://github.com/MicaLovesKPOP/TurnTether/releases/download/v0.6.0-preview/TurnTether.apk) · [Set up Windows](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
 
 - Reopen a recent conversation from the encrypted phone cache. Scroll up for earlier messages and distinguish progress updates from final answers.
 - Choose a model and a supported thinking level for a new message. Recover unfinished drafts after switching apps.
-- Reply in an eligible completed thread, or start a new text chat. **Active Desktop conversations are view only.** An open Desktop session may hold a lock or need to reload before showing phone replies.
+- Reply in an eligible completed thread, or start a new text chat. Use [Desktop Live](android.md#desktop-live) to steer a running turn or queue the next message. Independently launched Desktop turns stay view only while running. An open Desktop session may hold a lock or need to reload before showing phone replies.
+
+**Desktop Live** is optional on Windows with OpenAI.Codex 26.1212.5555.0. Launch with `Desktop-Live.cmd` after quitting Desktop. Look for **Live · steer or queue** on Android. Your paired phone can influence work with Desktop’s permissions. Keep approvals on the PC.
 
 **Before pairing**, read [what the relay sees and how to revoke access](android.md#stop-and-revoke). The pairing key grants access to saved conversations and the ability to submit prompts on your account. This is experimental software without an independent security audit.
 
@@ -22,6 +24,8 @@ TurnTether lets you read Codex conversations on Android and reply from your phon
 
 ## Tested behavior
 
+- A physical Android phone queued a follow-up and steered a signed-in Desktop turn in an isolated test chat. Desktop displayed both results. A fresh process verified both submissions in order, exactly once. The test used the Pilot app and restricted text.
+- The regular launcher opened a signed-in Windows profile and reported Live through the encrypted relay. The released APK still needs an unrestricted physical session and recovery testing.
 - Android pairing and reading saved Desktop messages worked on a physical phone.
 - A signed-in test resumed a completed conversation in a fresh process and verified both replies under the same thread ID.
 - Automated checks cover stale turns, model and effort validation, pagination, encrypted cache recovery and duplicate submission IDs.
@@ -45,7 +49,7 @@ A late connection can miss text that has already streamed. The lab keeps a short
 
 | Client | Can I steer a running Desktop turn? |
 | --- | --- |
-| [TurnTether](android.md) | **No.** Read now. Reply when finished and unlocked. [Steering is in testing](lab.md#shared-turn-pilot). |
+| [TurnTether](android.md) | **Yes, with [Desktop Live](android.md#desktop-live).** Start Desktop through the launcher. Ordinary launches allow reading during a turn. |
 | [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | **Yes.** Pair the official app with your computer. |
 | [Codex Local Remote](https://github.com/wlyaaaaa/codex-local-remote) | **Yes,** if Desktop and phone share a Codex process. |
 | [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | **Queue only.** Sends when Desktop releases the chat. |
@@ -53,14 +57,14 @@ A late connection can miss text that has already streamed. The lab keeps a short
 
 **Planned** features are unavailable today. **Unverified** means the linked docs don’t establish support.
 
-**Why TurnTether?** Keep your Android VPN or ad blocker running and read recent chats and drafts offline from an encrypted cache. You can steer or queue turns started by the current TurnTether host. [Shared Desktop control](lab.md#shared-turn-pilot) has passed isolated tests. It remains disabled in the regular host.
+**Why TurnTether?** Keep your Android VPN or ad blocker running and read recent chats and drafts offline from an encrypted cache. One Android app handles independent chats and Desktop Live. Live chats move to the top of recent results. The phone host runs separately so a phone disconnect leaves Desktop running.
 
 <details>
 <summary><strong>Setup</strong> · Apps, VPNs and host requirements</summary>
 
 | Client | What you need |
 | --- | --- |
-| TurnTether | **Android 10+** and a signed-in Windows PC. [Build the APK](android.md#try-it). No Play services sign-in, VPN or inbound port required. |
+| TurnTether | **Android 10+** and a signed-in Windows PC. [Install the signed APK](android.md#try-it). No Play services sign-in, VPN or inbound port required. |
 | OpenAI Remote | **ChatGPT on Android or iOS** and an online Mac or PC. Availability depends on your account and workspace. |
 | Codex Local Remote | **Browser** and an HTTPS proxy or Tailscale Funnel. Check Desktop compatibility first. Setup may require a restart. |
 | Codex Mobile Bridge | **Installable web app** and Tailscale on both devices. This can conflict with VPN-based ad blockers. |
@@ -77,7 +81,7 @@ The [free ntfy.sh limit](https://docs.ntfy.sh/publish/#limitations) is 250 publi
 
 | Client | Can I choose the model and thinking level? |
 | --- | --- |
-| TurnTether | **Yes, both** before sending. Queue phone-controlled turns today. [Desktop queueing is in testing](lab.md#shared-turn-pilot). |
+| TurnTether | **Yes, both** before sending. Queue the next message during phone-controlled or Desktop Live turns. |
 | OpenAI Remote | **Unverified** for both settings and queueing. |
 | Codex Local Remote | **Yes, both** between turns. Edit queued messages. |
 | Codex Mobile Bridge | **Yes.** Both are saved with each queued message. Retries when the chat unlocks. |
@@ -98,7 +102,7 @@ TurnTether shows the [thinking levels supported by each model](android.md#thinki
 | Codex Mobile Bridge | **Supported approvals and questions.** Tool details on demand. |
 | LooPilot | **Approvals.** Session messages and progress. |
 
-TurnTether [replies](android.md#reply-in-an-existing-chat) use a read-only sandbox. Project file browsing is [under consideration](ROADMAP.md#under-consideration). A general PC file manager is [out of scope](ROADMAP.md#out-of-scope).
+Independent TurnTether [replies](android.md#reply-in-an-existing-chat) use a read-only sandbox. Project file browsing is [under consideration](ROADMAP.md#under-consideration). A general PC file manager is [out of scope](ROADMAP.md#out-of-scope).
 
 </details>
 
@@ -122,11 +126,11 @@ Reviewed 17 December 2026 using the linked documentation. We haven’t tested al
 
 ## Project map and next steps
 
-The [roadmap](ROADMAP.md) separates preview features, lab results and future work. The first [milestone](ROADMAP.md#milestones) is to steer and queue work from a physical phone in the same live Desktop conversation.
+The [roadmap](ROADMAP.md) separates preview features, lab results and future work. Next up is recovery testing across the regular app and launcher.
 
 | Direction | Features |
 | --- | --- |
-| [Planned](ROADMAP.md#milestones) | Shared Desktop control, recovery, approvals, notifications, diffs and file transfers |
+| [Planned](ROADMAP.md#milestones) | Broader Desktop compatibility, recovery, approvals, notifications, diffs and file transfers |
 | [Under consideration](ROADMAP.md#under-consideration) | Other platforms, multiple devices, project browsing and a hosted relay |
 | [Out of scope](ROADMAP.md#out-of-scope) | Remote desktop streaming, unrestricted PC access and automatic approvals |
 

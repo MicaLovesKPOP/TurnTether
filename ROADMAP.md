@@ -1,6 +1,6 @@
 # TurnTether feature roadmap
 
-**Android and Windows · 0.5.0-preview · 17 December 2026**
+**Android and Windows · 0.6.0-preview · 17 December 2026**
 
 The goal is to leave a task running in Codex Desktop, pick up the same conversation on Android, correct it or answer a question, and return to the PC with one coherent history. The PC runs Codex. The phone should be free to disconnect at any time.
 
@@ -17,14 +17,14 @@ The [Android guide](android.md) explains how to use the preview. The [lab guide]
 | Task | Today and intended behavior |
 | --- | --- |
 | Follow a running Desktop chat | **Today** · Read saved text. Updates can lag or miss partial output. **Planned** · Follow live progress, identify gaps and catch up from history. |
-| Correct a running Desktop turn | **Lab only** · The Android interface in Edge steered a turn started from the isolated Desktop composer. **Planned first** · Do this in regular use and reject stale corrections. |
-| Queue a Desktop follow-up | **Lab only** · The phone UI displayed a queued follow-up that ran once after disconnect. **Planned** · Show it on both devices and allow cancellation before it starts. |
+| Correct a running Desktop turn | **Today** · Opt in to Desktop Live. Steer an acknowledged Desktop turn. Reject stale or disconnected turns. |
+| Queue a Desktop follow-up | **Today** · Queue text on a confirmed live turn. **Planned** · Edit or cancel queued work. |
 | Stop work | **Planned.** Confirm the conversation and active turn before stopping. A lost connection must never stop work. |
 | Reply after Desktop finishes | **Today** · Confirm an unlocked, completed chat. Desktop may need a reload. **Planned** · Show the reply on both devices without reopening the chat. |
 | Start work on the phone | **Today** · Start a separate text chat, steer or queue while the current TurnTether host controls it. **Planned** · Start a task in a chosen Desktop project with its normal permissions. |
 | Switch between devices | **Today** · Avoid sending from both at once. **Planned** · Show which device is active, reconcile concurrent actions and preserve one history. |
 
-**Two ways to use TurnTether.** Keep the existing independent host for people who only need saved chats and text replies. Add an opt-in shared mode in which Desktop and TurnTether use one Codex engine. The first activation may need a future Desktop launch. A session started independently stays view-only while active. Never forcibly take it over.
+**Two ways to use TurnTether.** Keep the existing independent host for people who only need saved chats and text replies. Start Desktop with [Desktop Live](android.md#desktop-live) to share confirmed active turns. A session started independently stays view-only while active. Never forcibly take it over.
 
 ## Chats and models
 
@@ -77,10 +77,10 @@ See [connection order](android.md#connection-order) for configuration and [trans
 
 | Capability | Today and intended behavior |
 | --- | --- |
-| Install and update | **Today** · Build an APK and run a Windows script. **Planned** · Signed, versioned downloads with matching source, upgrade instructions and a compatibility check before activation. |
-| Start and stop | **Today** · Start and stop the phone host manually. **Planned** · Optional startup at login, a visible PC status panel and a way to disconnect the phone without closing Desktop. |
-| Recover after failure | **Lab only** · Recovered an idle signed-in thread. **Planned** · Restore subscriptions and check delivery after sleep, network loss or a crash during generation. Report interrupted work accurately. Never claim a crashed engine kept generating. |
-| Handle Desktop changes | **Planned** · Check support after updates, disable incompatible controls, explain the reason and preserve an ordinary Desktop launch and a way back to independent mode. |
+| Install and update | **Today** · Signed APK with matching source and setup guide. **Planned** · Guided upgrades. |
+| Start and stop | **Today** · One-click Desktop Live, optional login shortcut and separate phone stop command. **Planned** · PC status panel. |
+| Recover after failure | **Today** · Bounded phone-host restarts from the launcher. **Planned** · Restore Desktop subscriptions and reconcile delivery after an engine crash. |
+| Handle Desktop changes | **Today** · Pinned Windows package with ordinary launch fallback. **Planned** · Qualify additional versions. |
 | Diagnose problems | **Planned** · Show connection, host version, last sync and delivery state. Let users preview a redacted diagnostic report before sharing. |
 | Use the phone comfortably | **Today** · Black theme and touch controls. **Planned** · Test larger fonts, TalkBack, narrow screens and keyboard navigation. Keep frequent actions reachable during reconnects. |
 
@@ -103,9 +103,7 @@ These are open product decisions. They have no assigned milestone.
 
 ## Milestones
 
-**Milestone 1 is in testing.** The [shared broker and phone interface](lab.md#shared-turn-pilot) passed with an isolated Windows Desktop, synthetic model and browser client. Physical Android, real account compatibility and everyday startup remain unverified. The regular host stays independent.
-
-Work proceeds in priority order. Physical network and usability checks can run alongside Desktop integration. These are acceptance criteria for future work.
+**Milestone 1 is in preview.** A physical Pilot phone steered and queued in one signed-in test chat. The regular launcher connected to a normal Windows profile. The release still needs a physical everyday session and broader recovery testing. See [evidence](lab.md#desktop-live-preview).
 
 1. **Share a live Desktop turn.** Start work in Desktop, join from a physical phone, steer once, queue once and verify both histories. Reject an outdated correction. Disconnect the phone and finish on Desktop. Confirm unrelated work continues.
 2. **Make switching devices dependable.** Test lost acknowledgements, phone suspension, Wi-Fi to cellular changes, relay limits, long threads, host crashes during generation and Desktop upgrades. Prove no duplicate send, no use of excluded routes and a working return to ordinary Desktop.

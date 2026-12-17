@@ -22,7 +22,7 @@ export function sharedSession(observer, dir, threadId) {
   }
   // Track only starts issued on this Desktop peer. Validate the response
   // against the same connection, then require matching live history on send.
-  function track(peer) {
+  function track(peer, listen = true) {
     const pending = new Set();
     let ended = false;
     function detach() {
@@ -30,8 +30,8 @@ export function sharedSession(observer, dir, threadId) {
       pending.clear();
       if (owner === peer) revoke();
     }
-    peer.once("close", detach);
-    peer.once("error", detach);
+    if(listen)peer.once("close", detach);
+    if(listen)peer.once("error", detach);
     return {
       outgoing(m) {
         if (closed || ended || m.params?.threadId !== threadId) return;

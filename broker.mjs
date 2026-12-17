@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { WebSocket, WebSocketServer } from "ws";
 import { sharedSession } from "./shared.mjs";
@@ -7,7 +7,7 @@ import { sharedSession } from "./shared.mjs";
 // A process-local gateway. Only the Desktop child gets this unguessable URL.
 // Companion RPCs share the confirmed Desktop connection and its subscriptions.
 // Never send phone-provided RPC names or parameters through this gateway.
-export async function broker({url,token,threadId,dir}) {
+export async function broker({url,token,threadId,dir,identity}) {
   if (!/^ws:\/\/127\.0\.0\.1:\d+$/.test(url) || !/^[0-9a-f]{64}$/.test(token))
     throw Error("Expected local authenticated server");
   const path = "/" + randomBytes(32).toString("hex");
@@ -15,13 +15,21 @@ export async function broker({url,token,threadId,dir}) {
     verifyClient:({origin})=>!origin});
   await once(server,"listening");
   const pairs = new Set();
-  let selected;
+  if (!threadId && !/^[a-f0-9]{64}$/.test(identity)) {
+    server.close();
+    throw Error("Account binding required");
+  }
+  const selected=new Map();
+  let connected=0;
   server.on("connection",client=>{
     const upstream = new WebSocket(url,{headers:{Authorization:"Bearer "+token},
       handshakeTimeout:5000,perMessageDeflate:false});
     const pending = new Map(), early = [];
     let closed = false;
-    const session = sharedSession({call(method,params){
+    const sessions=new Map();
+    const starts=new Map();
+    let initialized=false, initId;
+    const observer={call(method,params){
       if (closed || upstream.readyState !== 1 || pending.size >= 16)
         throw Error("Desktop unavailable");
       const id = "turntether-"+randomUUID();
@@ -33,13 +41,63 @@ export async function broker({url,token,threadId,dir}) {
         pending.set(id,{resolve,reject,timer});
         upstream.send(JSON.stringify({id,method,params}));
       });
-    }},dir,threadId);
-    const track = session.track(client);
+    }};
+    async function checkAccount(){
+      if(!identity)return;
+      const a=await observer.call("account/read",{refreshToken:false});
+      if(!a.userId || a.account?.type!=="chatgpt" ||
+          createHash("sha256").update(JSON.stringify([a.userId,a.account.workspaceName])).digest("hex")!==identity)
+        throw Error("Desktop account changed");
+    }
+    function forget(id){
+      const entry=sessions.get(id);
+      if(!entry)return;
+      if(selected.get(id)===entry)selected.delete(id);
+      entry.session.close();
+      sessions.delete(id);
+      for(const [request,key] of starts)if(key===id)starts.delete(request);
+    }
+    function outgoing(m){
+      if(m.method==="initialize")initId=m.id;
+      const id=m.params?.threadId;
+      if(m.method==="thread/unsubscribe")forget(id);
+      if(m.method!=="turn/start" || m.id==null || typeof id!=="string" ||
+          !/^[a-f0-9-]{36}$/.test(id) || (threadId && id!==threadId))return;
+      forget(id);
+      const session=sharedSession(observer,dir,id);
+      const peer=client;
+      const track=session.track(peer,false);
+      sessions.set(id,{session,track,checkAccount});
+      starts.set(m.id,id);
+      track.outgoing(m);
+    }
+    function incoming(m){
+      if(!m.method && initId!=null && m.id===initId && m.result && !initialized){
+        initialized=true;
+        connected++;
+      }
+      if(m.method){
+        const id=m.params?.threadId, entry=sessions.get(id);
+        if(!entry)return;
+        entry.session.event(m);
+        if(m.method==="thread/closed" || (entry.turn && !entry.session.live(id,entry.turn)))forget(id);
+        return;
+      }
+      const id=starts.get(m.id);
+      if(!id)return;
+      starts.delete(m.id);
+      const entry=sessions.get(id);
+      if(!entry)return;
+      entry.track.incoming(m);
+      entry.turn=m.result?.turn?.id;
+      if(entry.session.live(id,entry.turn))selected.set(id,entry);
+      else forget(id);
+    }
     function stop(){
       if(closed)return;
       closed=true;
-      if(selected===session)selected=undefined;
-      session.close();
+      if(initialized)connected--;
+      for(const id of sessions.keys())forget(id);
       for(const p of pending.values()){
         clearTimeout(p.timer);
         p.reject(Error("Desktop disconnected"));
@@ -63,7 +121,7 @@ export async function broker({url,token,threadId,dir}) {
       try {
         const m=JSON.parse(packet);
         if(String(m.id).startsWith("turntether-"))return stop();
-        track.outgoing(m);
+        outgoing(m);
       } catch {return stop();}
       if(upstream.readyState===1)upstream.send(packet);
       else if(early.length<64)early.push(packet);
@@ -83,24 +141,26 @@ export async function broker({url,token,threadId,dir}) {
           }
           return;
         }
-        track.incoming(m);
-        if(m.method)session.event(m);
-        if(session.live(threadId,m.result?.turn?.id))selected=session;
+        incoming(m);
       } catch {return stop();}
       if(client.readyState===1)client.send(packet);
     });
   });
   return {
     url:"ws://127.0.0.1:"+server.address().port+path,
-    live:(id,turn)=>!!selected?.live(id,turn),
+    connected:()=>connected>0,
+    active:()=>[...selected.keys()],
+    live:(id,turn)=>!!selected.get(id)?.session.live(id,turn),
     async handle(q){
-      if(q.action==="list")return {threads:selected?[{id:threadId,title:"Shared Desktop conversation"}]:[]};
-      if(!selected)throw Error("Start the selected conversation in Desktop");
-      return selected.handle(q);
+      if(q.action==="list")return {threads:[...selected.keys()].map(id=>({id,title:"Shared Desktop conversation"}))};
+      const entry=selected.get(q.id);
+      if(!entry)throw Error("Desktop turn ended");
+      await entry.checkAccount();
+      if(selected.get(q.id)!==entry)throw Error("Desktop changed");
+      return entry.session.handle(q);
     },
     async view(id){
-      if(!selected)throw Error("Desktop disconnected");
-      return selected.view(id);
+      return this.handle({action:"view",id,request:randomUUID()});
     },
     close(){for(const stop of pairs)stop();server.close();}
   };

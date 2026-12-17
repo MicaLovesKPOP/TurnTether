@@ -422,6 +422,7 @@ function composer(v) {
     call(action, {
       id: current?.id,
       turn: current?.turn,
+        desktop: current?.desktopSteer || undefined,
       text,
       model: picker?.value || undefined,
       effort: thinking?.value || undefined,
@@ -447,7 +448,7 @@ function newChat() {
   element(
     main,
     "p",
-    "This starts a separate signed-in conversation on your PC. Keep it here while you’re writing. Desktop chats stay view only.",
+    "This starts a separate signed-in conversation on your PC. Keep it here while you’re writing. Use Desktop Live on the PC to steer Desktop turns.",
   );
   composer(current);
   $("textarea").focus();
@@ -545,7 +546,7 @@ function render(v, cached = false) {
       return;
     const listTop = prior ? main.scrollTop : 0;
     clear();
-    show("Connected · recent conversations");
+    show(cached ? "Saved conversations" : v.liveDesktop ? "Connected · Desktop Live" : "Connected · recent conversations");
     const search = element(nav, "input");
     search.type = "search";
     search.placeholder = "Search conversations";
@@ -565,7 +566,7 @@ function render(v, cached = false) {
     for (const t of v.threads) {
       const row = button(main, t.title, () => open(t.id, t.title));
       row.className = "row";
-      element(row, "small", t.write ? "TurnTether · reply" : "Desktop");
+      element(row, "small", !cached && t.live ? "● Live · steer or queue" : t.write ? "TurnTether · reply" : "Desktop");
     }
     main.scrollTop = listTop;
     return;
