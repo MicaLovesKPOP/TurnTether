@@ -28,6 +28,7 @@ let channel,
   query = "",
   last = 0;
 const drafts = new Map();
+let choices = [];
 function clear() {
   main.replaceChildren();
   nav.replaceChildren();
@@ -38,7 +39,8 @@ function remember() {
   if (t) drafts.set(current?.id || "new", t.value);
 }
 function enable(value) {
-  for (const b of foot.querySelectorAll("button,textarea")) b.disabled = !value;
+  for (const b of foot.querySelectorAll("button,textarea,select"))
+    b.disabled = !value;
 }
 function uncertain() {
   show("Delivery unknown. Check the conversation before sending again.");
@@ -150,6 +152,7 @@ function list() {
   remember();
   cancelRead();
   current = null;
+  main.scrollTop = 0;
   pages = [];
   const saved = cache.get("list:" + query);
   if (saved) render(saved, true);
@@ -167,7 +170,7 @@ function open(id, title) {
   button(nav, "‹ Chats", list);
   element(nav, "div", title || "Conversation", "title");
   if (pages.length) {
-    current = { ...pages[0], write: false };
+    current = { ...pages[0], write: false, canReply: false };
     draw("open");
   } else element(main, "p", "Waiting for this conversation…");
   persist();
@@ -258,8 +261,9 @@ function draw(mode) {
     else markdown(el, text);
   }
   if (!rows.length) element(main, "p", "Waiting for saved messages…");
+  if (current.model) element(nav, "small", "Model · " + current.model);
   if (
-    current.write &&
+    (current.write || current.canReply) &&
     ["completed", "inProgress"].includes(current.status) &&
     !pending
   )
@@ -277,7 +281,11 @@ function draw(mode) {
 }
 function state() {
   show(
-    (current.write ? "TurnTether" : "Desktop · view only") +
+    (current.write
+      ? "TurnTether"
+      : current.canReply
+        ? "Desktop"
+        : "Desktop · view only") +
       " · " +
       current.status +
       (current.revision
@@ -287,7 +295,7 @@ function state() {
 }
 function composer(v) {
   const busy = v.status === "inProgress";
-  const mode = !v.id ? "new" : busy ? "steer" : "send";
+  const mode = !v.id ? "new" : v.canReply ? "reply" : busy ? "steer" : "send";
   if (foot.dataset.mode === mode && $("textarea")) return;
   remember();
   foot.replaceChildren();
@@ -298,14 +306,39 @@ function composer(v) {
     ? "Correct this turn or queue the next…"
     : "Message Codex…";
   input.value = drafts.get(v.id || "new") || "";
+  let picker;
+  if (!busy && (v.choices || choices).length) {
+    picker = element(foot, "select");
+    picker.setAttribute("aria-label", "Model for next turn");
+    element(picker, "option", v.model || "Default model").value = "";
+    for (const name of v.choices || choices)
+      if (name !== v.model) element(picker, "option", name).value = name;
+  }
   function submit(action) {
     const text = input.value.trim();
     if (!text) return;
     if (new TextEncoder().encode(text).length > 2200)
       return show("Message is too long. Limit is 2,200 UTF-8 bytes.");
-    call(action, { id: current?.id, turn: current?.turn, text });
+    if (
+      action === "reply" &&
+      !confirm(
+        "Continue this same conversation in TurnTether? Only proceed if Desktop has finished. Avoid sending from Desktop at the same time. This is a text-only reply.",
+      )
+    )
+      return;
+    call(action, {
+      id: current?.id,
+      turn: current?.turn,
+      text,
+      model: picker?.value || undefined,
+    });
   }
-  button(foot, busy ? "Steer now" : "Send", () => submit(mode), true);
+  button(
+    foot,
+    busy ? "Steer now" : mode === "reply" ? "Reply" : "Send",
+    () => submit(mode),
+    true,
+  );
   if (busy) button(foot, "Queue next", () => submit("queue"));
 }
 function newChat() {
@@ -405,11 +438,13 @@ function render(v, cached = false) {
     show("Accepted · waiting for Codex");
     return;
   }
+  if (v.choices) choices = v.choices;
   if (v.threads) {
     if (!cached) save("list:" + query, v);
     const prior = nav.querySelector("input");
     if (prior && prior === document.activeElement && prior.value !== query)
       return;
+    const listTop = prior ? main.scrollTop : 0;
     clear();
     show("Connected · recent conversations");
     const search = element(nav, "input");
@@ -431,12 +466,9 @@ function render(v, cached = false) {
     for (const t of v.threads) {
       const row = button(main, t.title, () => open(t.id, t.title));
       row.className = "row";
-      element(
-        row,
-        "small",
-        t.write ? "TurnTether · reply" : "Desktop · view only",
-      );
+      element(row, "small", t.write ? "TurnTether · reply" : "Desktop");
     }
+    main.scrollTop = listTop;
     return;
   }
   if (v.id !== current?.id) return;

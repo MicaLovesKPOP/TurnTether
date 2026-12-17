@@ -152,3 +152,45 @@ test("local cache restores only with the same pairing secret", async () => {
   assert.deepEqual(await (await wire(secret, 0)).unpack(data), snapshot);
   await assert.rejects(b.unpack(data));
 });
+test("completed desktop reply checks the same turn again after resume", async (t) => {
+  const { api, host, latest, turn, id, calls } = setup(t);
+  let changed = false;
+  latest.status = "completed";
+  const rpc = host.call;
+  const thread = { id, status: { type: "notLoaded" }, model: "a" };
+  host.call = async (m, p) => {
+    if (m === "thread/list") return { data: [thread] };
+    if (m === "model/list")
+      return { data: [{ model: "b" }, { model: "hidden", hidden: true }] };
+    if (m === "thread/resume") {
+      if (changed) latest.id = randomUUID();
+      return { thread: { ...thread, status: { type: "idle" } } };
+    }
+    return rpc(m, p);
+  };
+  const send = (model) =>
+    api.handle({
+      id,
+      turn,
+      model,
+      action: "reply",
+      text: "test",
+      request: randomUUID(),
+    });
+  const v = await api.view(id);
+  assert.equal(v.model, "a");
+  assert.deepEqual(v.choices, ["b"]);
+  assert.equal(v.canReply, true);
+  await assert.rejects(send("hidden"));
+  thread.status.type = "active";
+  await assert.rejects(send("b"));
+  thread.status.type = "notLoaded";
+  changed = true;
+  await assert.rejects(send("b"));
+  assert.equal(calls.filter((c) => c.method === "turn/start").length, 0);
+  changed = false;
+  latest.id = turn;
+  assert.equal((await send("b")).id, id);
+  assert.equal(calls.at(-1).p.model, "b");
+  assert.equal(calls.at(-1).p.threadId, id);
+});

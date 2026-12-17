@@ -497,6 +497,28 @@ async function run() {
     assert.deepEqual(h, await history(main));
     log("PASS: 4 turns, including Desktop to companion");
   } else log("PASS: 3 turns, matching history");
+  if (process.argv.includes("--reply-check")) {
+    const { companion } = await import("./companion.mjs");
+    const app = companion({ call: final.call, on() {} }, root);
+    const v = await app.view(threadId);
+    assert(v.canReply, "expected completed chat to be eligible");
+    const result = await app.handle({
+      request: randomUUID(),
+      action: "reply",
+      id: threadId,
+      turn: v.turn,
+      text: "LAB_PHONE_REPLY",
+    });
+    assert.equal(result.id, threadId);
+    await until(async () => {
+      const h = await history(main);
+      return h.length === 4 && h[3].status === "completed";
+    });
+    assert(
+      JSON.stringify((await history(main))[3]).includes("LAB_PHONE_REPLY"),
+    );
+    log("PASS same-thread reply visible to original lab client");
+  }
 }
 const deadline = setTimeout(() => {
   proc?.kill();

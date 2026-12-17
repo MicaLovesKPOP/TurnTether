@@ -22,11 +22,13 @@ async function run(){
  await wait(()=>document.querySelector("#key"));document.querySelector("#key").value="1".repeat(32);
  await button("Pair device");await button("Old chat");await wait(()=>document.querySelector("article"));
  if(document.querySelectorAll("article").length!==3||!document.querySelector("article b")?.textContent.includes("catalogue")||!document.querySelector("article h3")||document.querySelectorAll("td").length!==2)throw Error("broken transcript");
- if(input()||document.querySelector("svg"))throw Error("bad read view");
+ if(!input()||!document.querySelector("select")||!document.querySelector(".title").parentNode.textContent.includes("test-model")||document.querySelector("svg"))throw Error("bad read view");
  await wait(()=>window.saved);
  if(!document.querySelector(".title").textContent.includes("Full title"))throw Error("title");
  window.sock.onclose();
- await button("‹ Chats");await button("Old chat");
+ document.querySelector("main").scrollTop=180;
+ await button("‹ Chats");if(document.querySelector("main").scrollTop!==0)throw Error("chat list offset");
+ await button("Old chat");
  if(!document.querySelector("article b"))throw Error("lost cached chat");
  await button("Earlier");
  window.dispatchEvent(new Event("online"));
@@ -54,7 +56,12 @@ const server = http.createServer(async (req, res) => {
     const q = await link.open(body);
     let v;
     if (q.action === "list")
-      v = { threads: [{ id: "old", title: "Old chat" }] };
+      v = {
+        threads: Array.from({ length: 15 }, (_, i) => ({
+          id: "old",
+          title: "Old chat " + i,
+        })),
+      };
     else if (q.action === "older")
       v = {
         id: "old",
@@ -70,6 +77,9 @@ const server = http.createServer(async (req, res) => {
       v = {
         id: "old",
         title: "Full title",
+        canReply: true,
+        model: "test-model",
+        choices: ["second-model"],
         revision: "recent",
         more: { cursor: "next", offset: 0 },
         status: "completed",
