@@ -15,4 +15,6 @@ Good first contributions include testing different Android screen sizes, improvi
 - Report sensitive issues privately to the maintainer. Do not post exploit details, logs or credentials to public issues.
 - Preserve the single-writer checks, explicit send behavior and duplicate protection. Document changes to relay exposure or local storage.
 
-Public visibility does not grant a general license to redistribute the software. See the [README](README.md#participation-credits-and-rights) for current terms.
+## License for contributions
+
+By submitting a contribution, you agree to license it under [AGPL-3.0-or-later](LICENSE), the same terms as TurnTether. Only submit material you have the right to contribute. Preserve existing notices, identify third-party code and its license, and update [third-party notices](THIRD_PARTY_NOTICES.md) when needed. Use `SPDX-License-Identifier: AGPL-3.0-or-later` in new first-party source files.

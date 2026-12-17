@@ -2,7 +2,7 @@
 
 TurnTether lets you read Codex conversations on Android and reply from your phone when your Windows PC is online. Leave your existing VPN or ad blocker running. The PC and phone both connect out to an encrypted message relay.
 
-**Android preview · 0.4.0** · [Build and pair](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Contribute](CONTRIBUTING.md)
+**[AGPL-3.0-or-later](#license)** · **Android preview · 0.4.0** · [Build and pair](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Contribute](CONTRIBUTING.md)
 
 - Reopen a recent conversation from the encrypted phone cache. Scroll up for earlier messages and distinguish progress updates from final answers.
 - Choose a model and a supported thinking level for a new message. Recover unfinished drafts after switching apps.
@@ -74,4 +74,12 @@ Read the [contribution guide](CONTRIBUTING.md) to start with offline tests. Coll
 
 **AI disclosure.** [Mekalori](https://github.com/Mekalori) is the AI contributor. GPT-6.3 Astra was used for implementation, testing and documentation. [MicaLovesKPOP](https://github.com/MicaLovesKPOP) owns this [repository](https://github.com/MicaLovesKPOP/TurnTether) and makes product and release decisions.
 
-No public license or distribution terms have been set. Third-party dependencies retain their own licenses. TurnTether is an independent project.
+## License
+
+Copyright © 2026 MicaLovesKPOP and TurnTether contributors.
+
+TurnTether is free software. You may redistribute and modify the Android client, Windows host, tests and documentation under the [GNU Affero General Public License](LICENSE), version 3 or, at your option, any later version (`AGPL-3.0-or-later`).
+
+**Commercial use is welcome.** If you distribute a build, provide its corresponding source as required by the license. If you modify TurnTether and users interact with your version over a network, prominently offer those users the corresponding source of that version at no charge under section 13. A link to the original repository alone will not cover your changes.
+
+TurnTether comes without warranty, including any implied warranty of merchantability or fitness for a particular purpose. See [LICENSE](LICENSE) for the full terms and [third-party notices](THIRD_PARTY_NOTICES.md) for dependency licenses. TurnTether is an independent project.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Explicit, signed-in, end-to-end relay test. Creates one text-only conversation.
 import { WebSocket } from "ws";
 import { spawn } from "node:child_process";

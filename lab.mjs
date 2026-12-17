@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // TurnTether: two actual protocol clients, disposable server and offline Responses fixture.
 // Node 24. No package install. Run: node lab.mjs <absolute-path-to-codex>
 import { ledger } from "./delivery.mjs";

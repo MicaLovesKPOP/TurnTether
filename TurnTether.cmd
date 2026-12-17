@@ -1,4 +1,5 @@
 @echo off
+rem SPDX-License-Identifier: AGPL-3.0-or-later
 cd /d "%~dp0"
 set "TEMP=%CD%\.lab-tmp"
 set "TMP=%TEMP%"

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // A private stdio channel to a child we own. Never attach by process name.
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";

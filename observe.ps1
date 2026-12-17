@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 param([int]$Target)
 $ErrorActionPreference='Stop'
 if ((Split-Path $PWD -Leaf) -notlike 'turntether-*' -or

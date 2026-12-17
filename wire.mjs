@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // One random 128-bit pairing secret. Topics and direction keys are independent.
 const enc = new TextEncoder(),
   dec = new TextDecoder();

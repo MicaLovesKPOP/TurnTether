@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 package dev.turntether.phone;
 import android.app.Activity;
 import android.os.Bundle;
@@ -13,6 +14,25 @@ public final class Main extends Activity {
     private static final String BASE="https://appassets.androidplatform.net/";
     private final ExecutorService sender=Executors.newSingleThreadExecutor();
     public final class Bridge {
+        @JavascriptInterface public void showLicense(){
+            runOnUiThread(()->{
+                if(isFinishing()||isDestroyed())return;
+                StringBuilder terms=new StringBuilder("Copyright © 2026 MicaLovesKPOP and TurnTether contributors.\nGNU AGPL version 3 or any later version. No warranty.\n\n");
+                try(BufferedReader in=new BufferedReader(new InputStreamReader(getAssets().open("LICENSE"),"UTF-8"))){
+                    String line;
+                    while((line=in.readLine())!=null)terms.append(line).append('\n');
+                }catch(IOException e){terms.append("See LICENSE in the source repository.");}
+                new android.app.AlertDialog.Builder(Main.this)
+                    .setTitle("TurnTether · AGPL-3.0-or-later")
+                    .setMessage(terms.toString())
+                    .setPositiveButton("Close",null)
+                    .setNeutralButton("Source code",(dialog,which)->{
+                        String url="https://github.com/MicaLovesKPOP/TurnTether";
+                        try{startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse(url)));}
+                        catch(android.content.ActivityNotFoundException e){android.widget.Toast.makeText(Main.this,url,android.widget.Toast.LENGTH_LONG).show();}
+                    }).show();
+            });
+        }
         @JavascriptInterface public String load(){
             return getSharedPreferences("private",0).getString("pair","");
         }

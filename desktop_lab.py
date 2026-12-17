@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Run only a disposable Windows Codex Desktop instance. Never select its desktop."""
 import ctypes as C
 from ctypes import wintypes as W

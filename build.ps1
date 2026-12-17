@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 $ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
 $build=Join-Path $PWD '.lab-tmp\apk'
@@ -9,8 +10,8 @@ $tools="$sdk\build-tools\36.0.0"
 $api="$sdk\platforms\android-36\android.jar"
 function Run-Tool($exe){ & $exe @args; if($LASTEXITCODE){throw "Build failed in $exe"} }
 New-Item -ItemType Directory -Force "$build\classes","$build\assets","$build\dex" |Out-Null
-Copy-Item index.html,wire.mjs,phone.mjs "$build\assets" -Force
-Run-Tool javac.exe -source 11 -target 11 -classpath $api -d "$build\classes" Main.java
+Copy-Item LICENSE,index.html,wire.mjs,phone.mjs "$build\assets" -Force
+Run-Tool javac.exe -encoding UTF-8 -source 11 -target 11 -classpath $api -d "$build\classes" Main.java
 Run-Tool jar.exe cf "$build\main.jar" -C "$build\classes" .
 Run-Tool java.exe -cp "$tools\lib\d8.jar" com.android.tools.r8.D8 --min-api 29 --lib $api --output "$build\dex" "$build\main.jar"
 Run-Tool "$tools\aapt2.exe" link -I $api --manifest AndroidManifest.xml -A "$build\assets" -o "$build\base.apk"
