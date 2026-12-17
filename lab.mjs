@@ -13,6 +13,10 @@ import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
 const exe = process.argv[2];
 assert(path.isAbsolute(exe));
+if (process.argv.includes("--send-test") && !process.argv.includes("--desktop"))
+  throw Error("--send-test requires --desktop");
+if (process.argv.includes("--desktop") && process.platform !== "win32")
+  throw Error("Desktop lab requires Windows");
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "turntether-"));
 const token = randomBytes(32).toString("hex"),
   host = "127.0.0.1";
@@ -173,6 +177,7 @@ function buffer(threadId) {
     },
   };
 }
+let desktop;
 async function run() {
   stub.listen(0, host);
   await once(stub, "listening");
@@ -288,6 +293,19 @@ async function run() {
   const id = initial.turn.id;
   await until(() => gates[2]);
   const watcher = await join("labWatcher", stream);
+  if (process.argv.includes("--desktop")) {
+    log("connecting isolated Windows Desktop");
+    const { desktopProbe } = await import("./desktop.mjs");
+    desktop = await desktopProbe({
+      env,
+      root,
+      url,
+      token,
+      threadId,
+      until,
+      exe,
+    });
+  }
   gates[2]();
   await until(
     () => gates[0] && main.has("item/agentMessage/delta", "LAB_REPLY_0"),
@@ -387,6 +405,11 @@ async function run() {
     JSON.stringify(await history(main)).includes("LAB_STEER"),
   );
   assert.equal((await queue(back)).length, 1);
+  if (desktop) {
+    log("checking steering before completion");
+    await until(() => desktop.ui().LAB_STEER, 8500);
+    console.log("During turn", desktop.ui());
+  }
   gates[0]();
   gates[1]();
   log("waiting for steered turn completion");
@@ -447,13 +470,39 @@ async function run() {
   const final = await join("labReturn");
   assert.deepEqual(await history(main), await history(final));
   assert.equal((await history(final)).length, 3);
-  log("PASS: 3 turns, matching history");
+  if (desktop) {
+    log("checking Desktop transcript");
+    await until(() => {
+      const u = desktop.ui();
+      return u.LAB_NEXT && u.LAB_REPLY_2 && u.LAB_MAIN_AGAIN && u.LAB_REPLY_3;
+    }, 8000);
+    assert(
+      desktop.report().steered && desktop.report().completed,
+      "missing Desktop events",
+    );
+  }
+  if (desktop && process.argv.includes("--send-test")) {
+    log("checking reverse delivery");
+    fs.writeFileSync(path.join(root, "request-send"), "");
+    await until(
+      () =>
+        desktop.ui().sendInvoked &&
+        desktop.report().sent &&
+        final.has("item/completed", "TurnTetherReply") &&
+        desktop.ui().LAB_REPLY_4,
+      9000,
+    );
+    const h = await history(final);
+    assert.equal(h.length, 4);
+    assert.deepEqual(h, await history(main));
+    log("PASS: 4 turns, including Desktop to companion");
+  } else log("PASS: 3 turns, matching history");
 }
 const deadline = setTimeout(() => {
   proc?.kill();
   console.error("deadline");
   process.exit(2);
-}, 45000);
+}, 63000);
 try {
   await run();
 } catch (e) {
@@ -461,6 +510,7 @@ try {
   process.exitCode = 1;
 } finally {
   clearTimeout(deadline);
+  await desktop?.close();
   for (const ws of clients) ws.close();
   for (const release of gates) release?.();
   stub.closeAllConnections();

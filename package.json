@@ -1,0 +1,11 @@
+{
+  "name": "turntether-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test delivery.test.mjs"
+  },
+  "dependencies": {
+    "ws": "8.23.3"
+  }
+}
