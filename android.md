@@ -1,10 +1,10 @@
-# TurnTether for Android · 0.6.2-preview
+# TurnTether for Android · 0.6.3-preview
 
 This is an experimental preview for a single PC and phone. It needs a signed-in Codex installation on Windows, Node 24, a recent Android System WebView and at least one route to the phone. The default uses ntfy.sh. No VPN, public listening port or Play services sign-in is required.
 
 ## Try it
 
-1. Download [TurnTether.apk](https://github.com/MicaLovesKPOP/TurnTether/releases/download/v0.6.2-preview/TurnTether.apk) and install it on Android 10 or later. Use the regular app, not Pilot. Updates preserve pairing when the signing key matches. If Android rejects an update, check the signer first. On Windows, extract the [matching source](https://github.com/MicaLovesKPOP/TurnTether/archive/refs/tags/v0.6.2-preview.zip) into a private, writable folder. Install Node 24 and run `npm ci --ignore-scripts` there. For existing installs, update the original folder, keep the private state and stop the old host once it is idle.
+1. Download [TurnTether.apk](https://github.com/MicaLovesKPOP/TurnTether/releases/download/v0.6.3-preview/TurnTether.apk) and install it on Android 10 or later. Use the regular app, not Pilot. Updates preserve pairing when the signing key matches. If Android rejects an update, check the signer first. On Windows, extract the [matching source](https://github.com/MicaLovesKPOP/TurnTether/archive/refs/tags/v0.6.3-preview.zip) into a private, writable folder. Install Node 24 and run `npm ci --ignore-scripts` there. For existing installs, update the original folder, keep the private state and stop the old host once it is idle.
 2. On the PC, run **TurnTether.cmd**. Enter the displayed 32-character key in the app once. Spaces are optional. Keep the console minimized while using the app. Keep the key private.
 3. Tap a recent conversation, or type part of a title and tap **Search**. Desktop conversations show saved messages and the last reported model when available. Scroll up to fetch earlier saved text, or tap **Earlier**. The host follows Codex history cursors beyond the first 12 turns. Tool output and attachments remain outside this view. Progress, partial and final answers use Codex phase metadata when available. Desktop can still be working even if a saved turn looks complete.
 4. Choose **+ New** for a separate, signed-in, text-only conversation. It uses the PC account and may consume model allowance. Use **Steer now** for a correction or **Queue next** for a follow-up while a turn is running. Leave these conversations closed in Desktop while using the phone. Phone ownership lasts until the host exits. After restart, completed threads can be resumed again.
@@ -28,7 +28,7 @@ Use this only with a trusted paired phone. **The existing pairing can now steer 
 
 ## Suggestions and delivery
 
-A dim suggestion is a placeholder. Press Space in an empty composer to accept it, type to ignore it or erase your draft to see it again. Sending always requires a separate tap. When available, Desktop Live uses a native suggestion matched to the same conversation and turn. Otherwise TurnTether offers a local suggestion based on the last answer. It makes no extra model calls.
+Desktop Live shows a dim suggestion only when it receives a prediction for the current conversation and turn. Press Tab or Space to copy it into an empty composer. Type to ignore it or clear the draft to see it again. Sending requires a separate tap. Without a prediction the composer stays empty and Tab moves focus normally. TurnTether makes no extra model calls.
 
 A message beside the composer shows sending, receipt by the PC for slower requests, acceptance by Codex or a failure. A rejected reply keeps your draft editable. For unknown delivery, check history and the queue before resending. The PC may have processed the message even if its acknowledgement was lost.
 

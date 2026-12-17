@@ -2,10 +2,10 @@
 
 TurnTether lets you read Codex conversations on Android and reply from your phone when your Windows PC is online. Leave your existing VPN or ad blocker running. By default both devices connect out to ntfy.sh. You can also [choose private routes and automatic fallback](android.md#connection-order).
 
-**[AGPL-3.0-or-later](#license)** · **Android · 0.6.2-preview** · [Download APK](https://github.com/MicaLovesKPOP/TurnTether/releases/download/v0.6.2-preview/TurnTether.apk) · [Set up Windows](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
+**[AGPL-3.0-or-later](#license)** · **Android · 0.6.3-preview** · [Download APK](https://github.com/MicaLovesKPOP/TurnTether/releases/download/v0.6.3-preview/TurnTether.apk) · [Set up Windows](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Roadmap](ROADMAP.md) · [Contribute](CONTRIBUTING.md)
 
 - Tap **Reply** to check the destination before sending. **Send via Desktop** can change project files. **Send text only** uses a read-only sandbox. Update the Windows host and Android app together.
-- Press Space on an empty composer to accept a dim suggestion. Type instead to dismiss it. Check delivery beside the composer.
+- Press Tab or Space in an empty composer to accept a dim Desktop suggestion when available. Type instead to dismiss it. Check delivery beside the composer.
 - Reopen a recent conversation from the encrypted phone cache. Scroll up for earlier messages and distinguish progress updates from final answers.
 - Choose a model and a supported thinking level for a new message. Recover unfinished drafts after switching apps.
 - Reply in an eligible completed thread, or start a new text chat. Use [Desktop Live](android.md#desktop-live) to steer a running turn or queue the next message. Independently launched Desktop turns stay view only while running. An open Desktop session may hold a lock or need to reload before showing phone replies.
