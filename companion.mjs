@@ -105,7 +105,7 @@ export function companion(host, dir) {
           page = [];
           size = 0;
         }
-        page.unshift([role, part]);
+        page.unshift([role, part, rest.length > 0]);
         size += bytes;
       }
     }
