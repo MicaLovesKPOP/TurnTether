@@ -68,6 +68,7 @@ public final class Main extends Activity {
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        page.setWebChromeClient(new WebChromeClient());
         page.setWebViewClient(new WebViewClient(){
             public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
             public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){

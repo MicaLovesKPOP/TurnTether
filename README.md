@@ -2,7 +2,7 @@
 
 TurnTether is a [Mica Labs](https://github.com/MicaLovesKPOP) project for people who want to follow a running Codex conversation from their phone. Steer when the agent needs a correction now, or queue the next request while it finishes.
 
-**Private Android preview · 0.2** — Read saved Desktop conversations from your phone or start a separate signed-in text chat with steering and queueing. Existing Desktop chats remain view only. The encrypted relay passed a real model test. The first phone build opened Desktop conversations. Cached history and reconnection still need physical testing.
+**Private Android preview · 0.3** — Read saved Desktop conversations from your phone or start a separate signed-in text chat with steering and queueing. Resume a completed Desktop chat for a text reply with model selection when Codex permits it. The encrypted relay passed a real model test. The first phone build opened Desktop conversations. Cached history and reconnection still need physical testing.
 
 **[Pair your phone](android.md)** · [Inspect Desktop tests](lab.md#signed-in-lifecycle)
 
@@ -35,7 +35,7 @@ A late connection can miss text that has already streamed. The lab keeps a short
 
 | Option | Phone connection | Existing Desktop work | History and reconnect |
 | --- | --- | --- | --- |
-| **[TurnTether 0.2](android.md)** | Private Android APK, encrypted relay, no phone VPN | View saved text only. Steer or queue in new TurnTether chats while the same host is running. | Scroll through saved text on demand. Recent chats stay readable from an encrypted cache. Reconnect resumes navigation, never an uncertain send. |
+| **[TurnTether 0.3](android.md)** | Private Android APK, encrypted relay, no phone VPN | Read saved text and reply to eligible completed conversations. Steering and queueing require an active TurnTether turn. Desktop locks can prevent replies. | Scroll through saved text on demand. Recent chats stay readable from an encrypted cache. Reconnect resumes navigation, never an uncertain send. |
 | [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | Official ChatGPT app on a supported paired device | Steer active work, answer questions and approve actions. | Requires an online host for live interaction. |
 | [LooPilot](https://github.com/huangbwww/LooPilot) | Android or web, optional temporary tunnel | Sends through a separate bridge. Desktop can miss phone turns. | Follows local session files. A temporary tunnel restart changes the public URL. |
 | [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | Web app over Tailscale | Queue follow-ups and handle supported approvals. Shared Desktop processes can prevent takeover. | Bounded stream replay and incremental sync. Only static UI files are cached offline. |

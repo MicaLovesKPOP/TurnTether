@@ -36,7 +36,52 @@ export function companion(host, dir) {
       partial.delete(p.threadId);
   });
   const rpc = (m, p) => host.call(m, p);
-  const names = new Map();
+  const names = new Map(),
+    models = new Map();
+  let choices = [],
+    expires = 0;
+  async function catalog(force = false) {
+    if (force || Date.now() > expires) {
+      try {
+        const r = await rpc("model/list", { limit: 40, includeHidden: false });
+        choices = [
+          ...new Set(
+            r.data
+              .filter(
+                (x) =>
+                  !x.hidden &&
+                  typeof x.model === "string" &&
+                  x.model.length <= 64,
+              )
+              .map((x) => x.model),
+          ),
+        ].slice(0, 16);
+        expires = Date.now() + 300000;
+      } catch {
+        choices = [];
+        expires = Date.now() + 30000;
+      }
+    }
+    return choices;
+  }
+  function note(t) {
+    if (t.name || t.preview) names.set(t.id, title(t));
+    if (t.model) models.set(t.id, t.model);
+  }
+  const idle = (t) =>
+    ["idle", "notLoaded"].includes(t?.status?.type) && !t.ephemeral;
+  async function assertQuiet(id, turn) {
+    const [last] = await history(id);
+    check(
+      last?.id === turn && last.status === "completed",
+      "Conversation changed. Refresh first.",
+    );
+    const q = await rpc("thread/queue/list", { threadId: id, limit: 1 });
+    check(
+      q.data.length === 0 && !q.nextCursor,
+      "This conversation has queued work.",
+    );
+  }
   const available = async (id) => {
     check(uuid.test(id), "Invalid conversation");
     if (owned.has(id)) return;
@@ -49,7 +94,9 @@ export function companion(host, dir) {
       r.data.some((t) => t.id === id),
       "Conversation unavailable",
     );
-    names.set(id, title(r.data.find((t) => t.id === id)));
+    const t = r.data.find((t) => t.id === id);
+    note(t);
+    return t;
   };
   const history = async (id) => {
     const r = await rpc("thread/turns/list", {
@@ -63,7 +110,7 @@ export function companion(host, dir) {
   const queue = async (id) =>
     (await rpc("thread/queue/list", { threadId: id, limit: 20 })).data;
   async function view(id, offset = 0, cursor = null, expected = null) {
-    await available(id);
+    const listed = await available(id);
     const batch = await rpc("thread/turns/list", {
       threadId: id,
       limit: 12,
@@ -141,6 +188,11 @@ export function companion(host, dir) {
     return {
       id,
       write,
+      model: models.get(id) || null,
+      canReply: !write && idle(listed) && latest?.status === "completed",
+      ...(!cursor && !offset && latest?.status === "completed"
+        ? { choices: await catalog() }
+        : {}),
       title: names.get(id) || "TurnTether chat",
       revision,
       more:
@@ -168,8 +220,9 @@ export function companion(host, dir) {
         sortKey: "updated_at",
         ...(q.search ? { searchTerm: String(q.search).slice(0, 80) } : {}),
       });
-      for (const t of r.data) names.set(t.id, title(t));
+      for (const t of r.data) note(t);
       return {
+        choices: await catalog(),
         threads: r.data.map((t) => ({
           id: t.id,
           title: title(t).slice(0, 55),
@@ -194,7 +247,10 @@ export function companion(host, dir) {
         id,
         Number.isSafeInteger(q.offset) && q.offset > 0 ? q.offset : 0,
       );
-    check(["new", "send", "steer", "queue"].includes(action), "Unknown action");
+    check(
+      ["new", "send", "steer", "queue", "reply"].includes(action),
+      "Unknown action",
+    );
     check(
       typeof text === "string" &&
         text.trim() &&
@@ -204,7 +260,19 @@ export function companion(host, dir) {
     check(!used.has(request), "Already submitted");
     used.add(request);
     let target = id;
-    if (action !== "new") {
+    if (q.model)
+      check(
+        ["new", "send", "reply"].includes(action) &&
+          (await catalog(true)).includes(q.model),
+        "Model unavailable. Refresh first.",
+      );
+    if (action === "reply") {
+      check(
+        !owned.has(id) && typeof turn === "string" && idle(await available(id)),
+        "Desktop is busy or unavailable.",
+      );
+      await assertQuiet(id, turn);
+    } else if (action !== "new") {
       check(owned.has(id), "Desktop conversations are view only");
       const [last] = await history(id);
       check(last && last.id === turn, "Conversation changed. Refresh first.");
@@ -224,6 +292,31 @@ export function companion(host, dir) {
     } catch {
       throw new ClientError("Delivery uncertain. Check history first.");
     }
+    if (action === "reply") {
+      let r;
+      try {
+        r = await rpc("thread/resume", {
+          threadId: id,
+          excludeTurns: true,
+          sandbox: "read-only",
+          approvalPolicy: "never",
+          environments: [],
+          developerInstructions:
+            "Mobile text chat. Do not execute commands or use tools.",
+        });
+      } catch {
+        throw new ClientError(
+          "Cannot resume. Desktop may still hold this chat. No reply sent.",
+        );
+      }
+      check(
+        r.thread?.id === id && idle(r.thread),
+        "Resume was not idle. No reply sent.",
+      );
+      await assertQuiet(id, turn);
+      note(r.thread);
+      if (r.model) models.set(id, r.model);
+    }
     if (action === "new") {
       const r = await rpc("thread/start", {
         ...safe,
@@ -234,6 +327,8 @@ export function companion(host, dir) {
       });
       target = r.thread.id;
       check(uuid.test(target), "Unexpected thread ID");
+      note(r.thread);
+      if (r.model) models.set(target, r.model);
       owned.add(target);
     }
     const args = {
@@ -244,7 +339,15 @@ export function companion(host, dir) {
     if (action === "steer")
       await rpc("turn/steer", { ...args, expectedTurnId: turn });
     else if (action === "queue") await rpc("thread/queue/add", args);
-    else await rpc("turn/start", { ...args, environments: [] });
+    else {
+      await rpc("turn/start", {
+        ...args,
+        environments: [],
+        ...(q.model ? { model: q.model } : {}),
+      });
+      if (action === "reply") owned.add(target);
+      if (q.model) models.set(target, q.model);
+    }
     return { accepted: true, id: target };
   }
   return { handle, view };
