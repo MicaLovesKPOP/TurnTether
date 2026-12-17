@@ -2,9 +2,15 @@
 
 Start with a [bug report or feature proposal](https://github.com/MicaLovesKPOP/TurnTether/issues), or send a focused pull request with a reproduction, your change and the checks you ran. Label AI contributions and name the model. Read the [project rules](rulebook.md) before testing.
 
+## Choosing work
+
+Check the [feature roadmap](ROADMAP.md) and [milestones](ROADMAP.md#milestones). For a planned feature, say which user action you want to enable and how you’ll verify it. For an idea under consideration or outside the current scope, explain the use case in an issue before investing in a large change.
+
+When behavior changes, update the roadmap, the [comparison](README.md#comparing-mobile-access-to-codex) where relevant and the appropriate guide. Say whether you used a simulated phone, a physical device or a regular Desktop session. A lab result alone stays labelled as such.
+
 ## First checks
 
-Use Node 24 and run `npm test` in the repository root. These tests use synthetic data and do not need a Codex account. On Windows with Edge, run the browser check described in [the Android guide](android.md#reproduce). The [lab guide](lab.md) explains the separate Desktop integration tests.
+Use Node 24, run `npm ci --ignore-scripts`, then run `npm test` in the repository root. These tests use synthetic data and do not need a Codex account. On Windows with Edge, run the browser check described in [the Android guide](android.md#reproduce). The [lab guide](lab.md) explains the separate Desktop integration tests.
 
 Good first contributions include testing different Android screen sizes, improving accessibility, and adding offline regression cases for history paging and reconnects. Explain whether your report concerns an existing Desktop thread or a conversation started from the phone.
 
