@@ -143,6 +143,67 @@ function newChat() {
   composer(current);
   $("textarea").focus();
 }
+function joinParts(parts) {
+  const out = [];
+  for (const [role, text, continuation] of parts) {
+    const prev = out.at(-1);
+    // Older hosts split from the end without a continuation flag.
+    if (prev?.[0] === role && (continuation ?? Array.from(text).length === 500))
+      prev[1] += text;
+    else out.push([role, text]);
+  }
+  return out;
+}
+function inline(parent, text) {
+  for (const token of text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g)) {
+    if (token.startsWith("**") && token.endsWith("**") && token.length > 4)
+      element(parent, "b", token.slice(2, -2));
+    else if (token.startsWith("`") && token.endsWith("`") && token.length > 2)
+      element(parent, "code", token.slice(1, -1));
+    else parent.append(document.createTextNode(token));
+  }
+}
+function markdown(parent, text) {
+  const lines = text.split(/\r?\n/);
+  const cells = (s) =>
+    s
+      .trim()
+      .replace(/^\||\|$/g, "")
+      .split("|")
+      .map((x) => x.trim());
+  let pre;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.startsWith("```")) {
+      pre = pre ? null : element(parent, "pre");
+      continue;
+    }
+    if (pre) {
+      pre.append(document.createTextNode(line + "\n"));
+      continue;
+    }
+    if (
+      line.includes("|") &&
+      lines[i + 1]?.includes("|") &&
+      cells(lines[i + 1]).every((s) => /^:?-+:?$/.test(s))
+    ) {
+      const table = element(element(parent, "div", "", "grid"), "table");
+      const row = (s, tag) => {
+        const tr = element(table, "tr");
+        for (const value of cells(s)) inline(element(tr, tag), value);
+      };
+      row(line, "th");
+      i++;
+      while (lines[i + 1]?.trim().startsWith("|")) row(lines[++i], "td");
+      continue;
+    }
+    const heading = line.match(/^#{1,6}\s+(.+)/);
+    if (heading) inline(element(parent, "h3"), heading[1]);
+    else if (!line) element(parent, "div", "", "gap");
+    else inline(element(parent, "div"), line.replace(/^[-*] /, "• "));
+  }
+}
+
 function render(v) {
   clearTimeout(timeout);
   if (v.error) {
@@ -207,14 +268,15 @@ function render(v) {
       v.status +
       (v.offset ? " · saved page" : " · watching"),
   );
-  for (const [role, text] of v.messages) {
+  for (const [role, text] of joinParts(v.messages)) {
     const el = element(main, "article", "", role);
     element(
       el,
       "small",
       role === "you" ? "You" : role === "queued" ? "Queued" : "Codex",
     );
-    el.append(document.createTextNode(text));
+    if (role === "codex") markdown(el, text);
+    else el.append(document.createTextNode(text));
   }
   if (!v.messages.length) element(main, "p", "Waiting for saved messages…");
   if (

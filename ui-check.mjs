@@ -21,6 +21,7 @@ async function run(){
  const input=()=>document.querySelector("textarea");
  await wait(()=>document.querySelector("#key"));document.querySelector("#key").value="1".repeat(32);
  await button("Pair device");await button("Old chat");await wait(()=>document.querySelector("article"));
+ if(document.querySelectorAll("article").length!==3||!document.querySelector("article b")?.textContent.includes("catalogue")||!document.querySelector("article h3")||document.querySelectorAll("td").length!==2)throw Error("broken transcript");
  if(input()||document.querySelector("svg"))throw Error("bad read view");
  await button("‹ Chats");await button("+ New");input().value="test";await button("Send");
  await wait(()=>document.body.textContent.includes("Steer now"));
@@ -51,6 +52,14 @@ const server = http.createServer(async (req, res) => {
         status: "completed",
         messages: [
           ["you", "hello"],
+          ["codex", "**cata"],
+          [
+            "codex",
+            "logue**\n### Verification\n| Check | Result |\n|---|---|\n| Audio | 45/45 |\n".padEnd(
+              500,
+              "x",
+            ),
+          ],
           ["codex", "<svg onload=alert(1)>"],
         ],
         pages: 1,
