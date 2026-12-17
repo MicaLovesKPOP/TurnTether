@@ -39,25 +39,79 @@ A late connection can miss text that has already streamed. The lab keeps a short
 <!-- comparison:start -->
 ## Comparing mobile access to Codex
 
-**Reviewed 17 December 2026.** The most important distinction is who controls the running turn. A phone can display saved messages even when it cannot change what Desktop is doing. TurnTether is a fit when you want to keep your Android VPN slot free and reread recent chats through a connection loss. For live Desktop approvals or file inspection, consider the alternatives below.
+**Steering** changes the response in progress. **Queueing** saves a follow-up for the next turn.
 
-| Feature | [TurnTether 0.4](android.md) | [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | [LooPilot](https://github.com/huangbwww/LooPilot) | [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | [Codex Local Remote](https://github.com/wlyaaaaa/codex-local-remote) |
-| --- | --- | --- | --- | --- | --- |
-| Phone client | Android APK built from source | Official ChatGPT app on supported Android and iOS devices | Android or web | Installable web app | Browser |
-| Connection | Outbound encrypted relay, no phone VPN or inbound PC port | Paired online host | Local bridge, optional temporary tunnel | Private Tailscale network | HTTPS reverse proxy or Funnel |
-| Continue a Desktop conversation | Completed, unlocked chats only. Confirm before sending | Yes, on a connected host | Separate bridge. Desktop can miss phone turns | Can defer delivery until the other client releases the chat | Shared broker on compatible versions |
-| Steer active Desktop work | No. Steer turns started by the current phone host | Yes | Shared active turn unverified | Queue while another client owns the chat | Yes, with shared broker |
-| Queue follow-ups | Explicit queue on phone-controlled turns | — | Safe mode queues phone messages | Yes, with deferred retries | Yes |
-| Model and thinking level | Both, from the signed-in catalog, before sending | — | Both described by project | Both, including settings for queued messages | Both, between turns |
-| Approvals and questions | No approvals or interactive tool requests | Yes | Approvals described by project | Supported requests | Yes |
-| Files and tool details | Text only. No uploads, file browsing, diffs or tool output | Review diffs, terminal output and screenshots | — | Load tool details on demand | File manager, uploads, diffs and tool activity |
-| Catch up offline | Encrypted recent text and drafts on the phone | — | — | Offline app shell only | Restores drafts and scroll position |
-| After a disconnect | Resume navigation and check history. No automatic resend of uncertain writes | Task notifications | Session-file sync. A temporary tunnel URL changes on restart | Incremental sync with bounded replay | Event recovery and editable drafts |
-| Operating trade-off | Relay quotas, six-second checks, five-minute watch, no always-on supervisor | Device, account and host eligibility | Desktop may need a refresh | Phone must join the tailnet | Desktop integration depends on version and may require a restart |
+| Client | Can I steer a running Desktop turn? |
+| --- | --- |
+| [TurnTether](android.md) | **No.** Read saved text. Reply once Desktop finishes and unlocks the chat. |
+| [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | **Yes.** Pair the official app with your computer. |
+| [Codex Local Remote](https://github.com/wlyaaaaa/codex-local-remote) | **Yes,** if Desktop and phone share a Codex process. |
+| [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | **Queue only.** Sends when Desktop releases the chat. |
+| [LooPilot](https://github.com/huangbwww/LooPilot) | **Unverified.** Desktop may miss replies sent via the bridge. |
 
-**—** means the cited material did not establish the feature. It does not imply the feature is missing. Other clients are summarized from their own documentation, without a common hands-on benchmark.
+**Why TurnTether 0.4?** Keep your Android VPN or ad blocker running and read recent chats and drafts offline from an encrypted cache. You can steer or queue turns started by the current TurnTether host. [Live Desktop steering](lab.md#windows-desktop) is still a lab experiment.
 
-**Steer** changes an active turn. **Queue** waits for the next turn. TurnTether's current phone host can do either for its own running work. A separate [Desktop experiment](lab.md#windows-desktop) demonstrated live steering under controlled conditions. That experiment does not give the app control over an already-running Desktop session.
+<details>
+<summary><strong>Setup</strong> · Apps, VPNs and host requirements</summary>
+
+| Client | What you need |
+| --- | --- |
+| TurnTether | **Android 10+** and a signed-in Windows PC. [Build the APK](android.md#try-it). No Play services sign-in, VPN or inbound port required. |
+| OpenAI Remote | **ChatGPT on Android or iOS** and an online Mac or PC. Availability depends on your account and workspace. |
+| Codex Local Remote | **Browser** and an HTTPS proxy or Tailscale Funnel. Check Desktop compatibility first. Setup may require a restart. |
+| Codex Mobile Bridge | **Installable web app** and Tailscale on both devices. This can conflict with VPN-based ad blockers. |
+| LooPilot | **Android or web** on a local network. The optional temporary tunnel gets a new address on restart. |
+
+TurnTether uses an [encrypted relay](android.md#transport). The relay sees connection metadata and imposes usage limits.
+
+</details>
+
+<details>
+<summary><strong>Sending</strong> · Model, thinking level and queue</summary>
+
+| Client | Can I choose the model and thinking level? |
+| --- | --- |
+| TurnTether | **Yes, both** before sending. Queue only for turns started by this phone host. |
+| OpenAI Remote | **Unverified** for both settings and queueing. |
+| Codex Local Remote | **Yes, both** between turns. Edit queued messages. |
+| Codex Mobile Bridge | **Yes.** Both are saved with each queued message. Retries when the chat unlocks. |
+| LooPilot | **Yes, both.** Safe mode queues messages without sending them to Codex. |
+
+TurnTether shows the [thinking levels supported by each model](android.md#thinking-level). Steering and queueing leave the current settings unchanged.
+
+</details>
+
+<details>
+<summary><strong>Tools</strong> · Approvals, uploads and output</summary>
+
+| Client | Approvals and visible output |
+| --- | --- |
+| TurnTether | **No approvals.** Text only. No uploads, file browsing, diffs or tool output. |
+| OpenAI Remote | **Approvals and questions.** Diffs, terminal output, screenshots and task alerts. |
+| Codex Local Remote | **Approvals and questions.** File manager, uploads, diffs and live tool activity. |
+| Codex Mobile Bridge | **Supported approvals and questions.** Tool details on demand. |
+| LooPilot | **Approvals.** Session messages and progress. |
+
+TurnTether [replies](android.md#reply-in-an-existing-chat) use a read-only sandbox and cannot answer interactive tool requests.
+
+</details>
+
+<details>
+<summary><strong>Sync</strong> · Offline reading, drafts and reconnects</summary>
+
+| Client | What survives a disconnect? |
+| --- | --- |
+| TurnTether | **Recent text and drafts.** Reading resumes on reconnect. Offline sends need another tap. |
+| OpenAI Remote | **Offline history unverified.** Remote work requires a reachable host. |
+| Codex Local Remote | **Editable drafts.** Restores events and scroll position on reconnect. |
+| Codex Mobile Bridge | **App interface.** Replays a limited number of missed events. |
+| LooPilot | **Offline history unverified.** Reads session files on the PC. |
+
+TurnTether checks the open chat every six seconds for five minutes. Tap **Refresh** to watch again. If delivery is uncertain, [check history before retrying](android.md#cache-and-reconnect). You may need to reopen the chat in Desktop to see phone replies.
+
+</details>
+
+Reviewed 17 December 2026 using the linked documentation. **Unverified** means the docs don’t confirm the feature. We haven’t tested all five clients side by side.
 <!-- comparison:end -->
 
 ## Project map and next steps
