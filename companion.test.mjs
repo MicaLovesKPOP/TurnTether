@@ -194,3 +194,42 @@ test("completed desktop reply checks the same turn again after resume", async (t
   assert.equal(calls.at(-1).p.model, "b");
   assert.equal(calls.at(-1).p.threadId, id);
 });
+test("thinking levels are model specific and go only to a new turn", async (t) => {
+  const { api, host, calls } = setup(t);
+  const original = host.call;
+  host.call = async (method, p) =>
+    method === "model/list"
+      ? {
+          data: [
+            {
+              model: "a",
+              isDefault: true,
+              supportedReasoningEfforts: [{ reasoningEffort: "high" }],
+              defaultReasoningEffort: "high",
+            },
+            {
+              model: "b",
+              supportedReasoningEfforts: [{ reasoningEffort: "low" }],
+              defaultReasoningEffort: "low",
+            },
+          ],
+        }
+      : original(method, p);
+  const list = await api.handle({ action: "list", request: randomUUID() });
+  assert.equal(list.primary, "a");
+  assert.deepEqual(list.levels.b.supported, ["low"]);
+  const start = (model, effort) =>
+    api.handle({
+      action: "new",
+      request: randomUUID(),
+      text: "message",
+      model,
+      effort,
+    });
+  await assert.rejects(start("b", "high"));
+  await assert.rejects(start(undefined, "high"));
+  assert.equal(calls.filter((c) => c.method === "thread/start").length, 0);
+  await start("a", "high");
+  assert.equal(calls.at(-1).method, "turn/start");
+  assert.equal(calls.at(-1).p.effort, "high");
+});

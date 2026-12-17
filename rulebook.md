@@ -2,9 +2,9 @@
 
 ## Authority and scope
 
-[MicaLovesKPOP](https://github.com/MicaLovesKPOP) owns [TurnTether](https://github.com/MicaLovesKPOP/TurnTether) and controls access, licensing and release decisions. Keep development private. [Mekalori](https://github.com/Mekalori) is the AI contributor. Identify AI work in pull requests, name the model used, and distinguish implemented behavior from tests and plans. Verify the authenticated writer and commit identity before pushing.
+[MicaLovesKPOP](https://github.com/MicaLovesKPOP) owns [TurnTether](https://github.com/MicaLovesKPOP/TurnTether) and controls access, licensing and release decisions. The owner authorized public source and contributions. Keep account data, keys, private logs and test transcripts out of public discussions and commits. [Mekalori](https://github.com/Mekalori) is the AI contributor. Identify AI work in pull requests, name the model used, and distinguish implemented behavior from tests and plans. Verify the authenticated writer and commit identity before pushing.
 
-The project follows the Mica Labs General Project Rulebook v1.7 (2026-12-11) and Repository Design Standard v2.0 (2026-11-29), common core and Software profile. Reconciled on 2026-12-17 for the private prototype. This file owns local acceptance rules. The [README](README.md) owns current orientation and comparison, and the [lab guide](lab.md) owns procedures and evidence. The owner maintains the portfolio standards separately. This project has no release or independent product specification yet.
+The project follows the Mica Labs General Project Rulebook v1.7 (2026-12-11) and Repository Design Standard v2.0 (2026-11-29), common core and Software profile. Reconciled on 2026-12-17 for the Android preview. This file owns local acceptance rules. The [README](README.md) owns current orientation and comparison, and the [lab guide](lab.md) owns procedures and evidence. The owner maintains the portfolio standards separately. This project has no release or independent product specification yet.
 
 ## Acceptance
 

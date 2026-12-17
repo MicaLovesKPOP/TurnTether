@@ -1,10 +1,14 @@
 # TurnTether
 
-TurnTether is a [Mica Labs](https://github.com/MicaLovesKPOP) project for people who want to follow a running Codex conversation from their phone. Steer when the agent needs a correction now, or queue the next request while it finishes.
+TurnTether lets you read Codex conversations on Android and reply from your phone when your Windows PC is online. Leave your existing VPN or ad blocker running. The PC and phone both connect out to an encrypted message relay.
 
-**Private Android preview · 0.3** — Read saved Desktop conversations from your phone or start a separate signed-in text chat with steering and queueing. Resume a completed Desktop chat for a text reply with model selection when Codex permits it. The encrypted relay passed a real model test. The first phone build opened Desktop conversations. Cached history and reconnection still need physical testing.
+**Android preview · 0.4.0** · [Build and pair](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Contribute](CONTRIBUTING.md)
 
-**[Pair your phone](android.md)** · [Inspect Desktop tests](lab.md#signed-in-lifecycle)
+- Reopen a recent conversation from the encrypted phone cache. Scroll up for earlier messages and distinguish progress updates from final answers.
+- Choose a model and a supported thinking level for a new message. Recover unfinished drafts after switching apps.
+- Reply in an eligible completed thread, or start a new text chat. **Active Desktop conversations are view only.** An open Desktop session may hold a lock or need to reload before showing phone replies.
+
+**Before pairing**, read [what the relay sees and how to revoke access](android.md#stop-and-revoke). The pairing key grants access to saved conversations and the ability to submit prompts on your account. This is experimental software without an independent security audit.
 
 ## Start here
 
@@ -16,6 +20,10 @@ TurnTether is a [Mica Labs](https://github.com/MicaLovesKPOP) project for people
 | Work on TurnTether | [Project rulebook](rulebook.md) |
 
 ## Tested behavior
+
+- Android pairing and reading saved Desktop messages worked on a physical phone.
+- A signed-in test resumed a completed conversation in a fresh process and verified both replies under the same thread ID.
+- Automated checks cover stale turns, model and effort validation, pagination, encrypted cache recovery and duplicate submission IDs.
 
 - Send an encrypted prompt through the relay to a signed-in Codex runtime and verify that replaying the packet keeps a single turn.
 
@@ -31,19 +39,25 @@ A late connection can miss text that has already streamed. The lab keeps a short
 <!-- comparison:start -->
 ## Comparing mobile access to Codex
 
-**Reviewed 17 December 2026.** The key question is what happens when you send instructions from your phone while Codex Desktop is already working on a turn.
+**Reviewed 17 December 2026.** The most important distinction is who controls the running turn. A phone can display saved messages even when it cannot change what Desktop is doing. TurnTether is a fit when you want to keep your Android VPN slot free and reread recent chats through a connection loss. For live Desktop approvals or file inspection, consider the alternatives below.
 
-| Option | Phone connection | Existing Desktop work | History and reconnect |
-| --- | --- | --- | --- |
-| **[TurnTether 0.3](android.md)** | Private Android APK, encrypted relay, no phone VPN | Read saved text and reply to eligible completed conversations. Steering and queueing require an active TurnTether turn. Desktop locks can prevent replies. | Scroll through saved text on demand. Recent chats stay readable from an encrypted cache. Reconnect resumes navigation, never an uncertain send. |
-| [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | Official ChatGPT app on a supported paired device | Steer active work, answer questions and approve actions. | Requires an online host for live interaction. |
-| [LooPilot](https://github.com/huangbwww/LooPilot) | Android or web, optional temporary tunnel | Sends through a separate bridge. Desktop can miss phone turns. | Follows local session files. A temporary tunnel restart changes the public URL. |
-| [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | Web app over Tailscale | Queue follow-ups and handle supported approvals. Shared Desktop processes can prevent takeover. | Bounded stream replay and incremental sync. Only static UI files are cached offline. |
-| [Codex Local Remote](https://github.com/wlyaaaaa/codex-local-remote) | Browser and shared broker | Live tasks and approvals on compatible builds. Connecting may require a controlled Desktop restart. | Sidecar recovery can preserve Desktop. Loss of the broker or app server requires reopening remote access. |
+| Feature | [TurnTether 0.4](android.md) | [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | [LooPilot](https://github.com/huangbwww/LooPilot) | [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | [Codex Local Remote](https://github.com/wlyaaaaa/codex-local-remote) |
+| --- | --- | --- | --- | --- | --- |
+| Phone client | Android APK built from source | Official ChatGPT app on supported Android and iOS devices | Android or web | Installable web app | Browser |
+| Connection | Outbound encrypted relay, no phone VPN or inbound PC port | Paired online host | Local bridge, optional temporary tunnel | Private Tailscale network | HTTPS reverse proxy or Funnel |
+| Continue a Desktop conversation | Completed, unlocked chats only. Confirm before sending | Yes, on a connected host | Separate bridge. Desktop can miss phone turns | Can defer delivery until the other client releases the chat | Shared broker on compatible versions |
+| Steer active Desktop work | No. Steer turns started by the current phone host | Yes | Shared active turn unverified | Queue while another client owns the chat | Yes, with shared broker |
+| Queue follow-ups | Explicit queue on phone-controlled turns | — | Safe mode queues phone messages | Yes, with deferred retries | Yes |
+| Model and thinking level | Both, from the signed-in catalog, before sending | — | Both described by project | Both, including settings for queued messages | Both, between turns |
+| Approvals and questions | No approvals or interactive tool requests | Yes | Approvals described by project | Supported requests | Yes |
+| Files and tool details | Text only. No uploads, file browsing, diffs or tool output | Review diffs, terminal output and screenshots | — | Load tool details on demand | File manager, uploads, diffs and tool activity |
+| Catch up offline | Encrypted recent text and drafts on the phone | — | — | Offline app shell only | Restores drafts and scroll position |
+| After a disconnect | Resume navigation and check history. No automatic resend of uncertain writes | Task notifications | Session-file sync. A temporary tunnel URL changes on restart | Incremental sync with bounded replay | Event recovery and editable drafts |
+| Operating trade-off | Relay quotas, six-second checks, five-minute watch, no always-on supervisor | Device, account and host eligibility | Desktop may need a refresh | Phone must join the tailnet | Desktop integration depends on version and may require a restart |
 
-**Steering** changes the current turn. **Queueing** saves a message for a later turn. The distinction matters when you need to correct a running task before it finishes.
+**—** means the cited material did not establish the feature. It does not imply the feature is missing. Other clients are summarized from their own documentation, without a common hands-on benchmark.
 
-The [Android guide](android.md) covers the phone build. The [lab guide](lab.md) separates isolated integration tests from everyday Desktop access. The other rows summarize linked project documentation. They have not all undergone the same tests.
+**Steer** changes an active turn. **Queue** waits for the next turn. TurnTether's current phone host can do either for its own running work. A separate [Desktop experiment](lab.md#windows-desktop) demonstrated live steering under controlled conditions. That experiment does not give the app control over an already-running Desktop session.
 <!-- comparison:end -->
 
 ## Project map and next steps
@@ -52,11 +66,11 @@ The [Android guide](android.md) covers the phone build. The [lab guide](lab.md) 
 
 [signed.mjs](signed.mjs) runs the separate signed-in checks. [recovery.mjs](recovery.mjs) checks the saved conversation before reconnecting.
 
-Next we need to test crashes during generation, long conversations and approvals. Android pairing and saved Desktop messages worked on a physical phone. Test 0.2 cache restoration and cellular reconnects on that device next.
+Next we need to test crashes during generation, long conversations and approvals. Android pairing and saved Desktop messages worked on a physical phone. Physical verification of the new thinking picker, draft recovery and cellular reconnects is still pending.
 
 ## Participation, credits and rights
 
-Collaborators can [report a problem](https://github.com/MicaLovesKPOP/TurnTether/issues) with the runtime version, test command and a minimal reproduction. Keep account data, private chats and credentials out of reports. Send sensitive findings privately to the owner.
+Read the [contribution guide](CONTRIBUTING.md) to start with offline tests. Collaborators can [report a problem](https://github.com/MicaLovesKPOP/TurnTether/issues) with the runtime version, test command and a minimal reproduction. Keep account data, private chats and credentials out of reports. Send sensitive findings privately to the owner.
 
 **AI disclosure.** [Mekalori](https://github.com/Mekalori) is the AI contributor. GPT-6.3 Astra was used for implementation, testing and documentation. [MicaLovesKPOP](https://github.com/MicaLovesKPOP) owns this [repository](https://github.com/MicaLovesKPOP/TurnTether) and makes product and release decisions.
 
