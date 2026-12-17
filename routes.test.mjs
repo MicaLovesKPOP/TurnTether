@@ -66,3 +66,14 @@ for (const relayed of [false,true]) test(relayed ? "loopback relay" : "direct lo
   assert.deepEqual(received,{request:"read",threads:[]});
   assert.deepEqual(actions,["ping","list"]);
 });
+
+test("shared pilot requires a single explicit thread and local engine", async () => {
+  const {scope}=await import("./shared-launch.mjs");
+  const {broker}=await import("./broker.mjs");
+  const id=crypto.randomUUID();
+  assert.equal(scope(["--test-thread",id]),id);
+  for(const args of [[],["--test-thread","*"],["--test-thread",id,id],["--all",id]])
+    assert.throws(()=>scope(args));
+  await assert.rejects(broker({url:"ws://example.invalid:8000",token:"f".repeat(64)}));
+  await assert.rejects(broker({url:"ws://127.0.0.1:8000",token:""}));
+});

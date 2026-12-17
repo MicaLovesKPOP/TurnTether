@@ -112,3 +112,38 @@ The original attempt to drive the signed-in shell without credentials stalled at
 ## Remaining qualification
 
 Verify crashes during a real turn, long histories, pending approvals, sleep, updates and Android access over a private authenticated link. Joining an already-running everyday Desktop session remains unverified.
+
+## Shared turn pilot
+
+**Experimental.** The regular host and Desktop startup are unchanged. The shared broker observes an acknowledged Desktop turn start on a selected thread. The phone can read that thread, steer the matching active turn or explicitly queue text. The broker keeps its internal RPC replies separate from Desktop traffic. Losing the Desktop peer revokes its live grant. Closing the phone socket leaves Desktop connected.
+
+### Reproduce offline
+
+Use the Windows prerequisites above, including the pinned dependencies. With the bundled executable in `$exe`, run separately on an idle test machine.
+
+~~~powershell
+node .\lab.mjs $exe --desktop --send-test --shared-test
+node .\lab.mjs $exe --desktop --send-test --shared-test --phone-ui
+~~~
+
+Both commands use disposable profiles and the local model fixture. The first uses a WebSocket test client and checks a stale turn and duplicate queue packet. The second runs the Android HTML and JavaScript in headless Edge with temporary preferences and loopback transport. It exercises **Steer now** and **Queue next**. Neither command starts the signed-in launcher.
+
+On 17 December 2026 with the versions above, the UI test saw a correction in a Desktop-originated turn and the pending follow-up on the phone. The client disconnected before the response finished. The follow-up ran once, the Desktop window showed the final answer and three protocol clients matched across five turns. A second synthetic conversation remained in progress until separately released and finished under its original turn ID. No phone hardware, account credentials or model allowance were needed.
+
+Earlier trials hit a disconnect timeout with the Node test socket, a fast history update overwriting the test client's acknowledgement, and a Desktop onboarding timeout. The protocol check uses the pinned WebSocket client, keeps the first reply per request and allows more time for the disposable Desktop to become ready. Startup timing remains a test risk.
+
+### Physical Android qualification
+
+This is a separate manual test. Use a private test machine and a [separate pilot APK](android.md#separate-pilot-app). Forward a trusted, access-restricted WebSocket TLS proxy to **127.0.0.1:8790** on the PC. Never forward the broker or Codex ports. Configure just that secure address in the pilot app. Use a private interactive PowerShell terminal without transcript recording.
+
+~~~powershell
+node .\lab.mjs $exe --desktop --send-test --shared-test --physical-test
+~~~
+
+When the temporary key appears, pair the pilot app. Within 160 seconds open the shared conversation, steer with exactly `DesktopCorrection`, then queue exactly `DesktopFollowup`. Wait for the queued item and disconnect the pilot app by force-stopping it. The fixture checks that Desktop completes both turns and that the unrelated conversation remains independent. Unpair the temporary key afterward. Do not share the console output. This test still uses a synthetic model.
+
+### Signed-in cold start
+
+**Untested development entry point.** Only after separate authorization, on a private Windows test setup with no ongoing work, a dedicated signed-in test conversation and the physical check above completed, a maintainer can run `node .\shared-launch.mjs --test-thread <uuid>` with the actual test thread UUID. The launcher checks the pinned package version and refuses an existing ChatGPT or Codex process. Leave existing processes alone. It never hot-attaches or changes login startup. It supplies a private broker address only to a newly launched Desktop and a fresh pairing key for the private phone route on port 8790. Start a turn in the selected Desktop chat, then refresh the pilot app.
+
+The phone can influence work with Desktop’s permissions and consume account allowance. Keep approvals on Desktop. Use a harmless test conversation with no tools or sensitive context. Keep the terminal open until all work finishes and Desktop exits. A launcher failure or closing the terminal could interrupt this pilot. Ctrl+C disables the phone listener. No automatic crash recovery or compatibility guarantee is provided. After a normal exit, launch Desktop normally to return to independent mode.

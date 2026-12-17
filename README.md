@@ -30,6 +30,7 @@ TurnTether lets you read Codex conversations on Android and reply from your phon
 
 The isolated Desktop lab also demonstrated the following with a simulated phone.
 
+- Start a turn from the Desktop composer, steer it from the phone interface in Edge, then disconnect before the queued follow-up runs. Five turns matched across clients and an unrelated test chat continued independently.
 - Join a running turn and reject a correction aimed at an outdated turn.
 - Queue a follow-up, disconnect, then reconcile delivery against the queue and conversation history.
 - See a steering message in the running Desktop conversation, then send a reply from its composer and verify matching histories on both clients.
@@ -44,7 +45,7 @@ A late connection can miss text that has already streamed. The lab keeps a short
 
 | Client | Can I steer a running Desktop turn? |
 | --- | --- |
-| [TurnTether](android.md) | **No.** Read now. Reply when finished and unlocked. [Live steering is planned next](ROADMAP.md#desktop-control). |
+| [TurnTether](android.md) | **No.** Read now. Reply when finished and unlocked. [Steering is in testing](lab.md#shared-turn-pilot). |
 | [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | **Yes.** Pair the official app with your computer. |
 | [Codex Local Remote](https://github.com/wlyaaaaa/codex-local-remote) | **Yes,** if Desktop and phone share a Codex process. |
 | [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | **Queue only.** Sends when Desktop releases the chat. |
@@ -52,7 +53,7 @@ A late connection can miss text that has already streamed. The lab keeps a short
 
 **Planned** features are unavailable today. **Unverified** means the linked docs don’t establish support.
 
-**Why TurnTether?** Keep your Android VPN or ad blocker running and read recent chats and drafts offline from an encrypted cache. You can steer or queue turns started by the current TurnTether host. [Live Desktop steering](lab.md#windows-desktop) is still a lab experiment.
+**Why TurnTether?** Keep your Android VPN or ad blocker running and read recent chats and drafts offline from an encrypted cache. You can steer or queue turns started by the current TurnTether host. [Shared Desktop control](lab.md#shared-turn-pilot) has passed isolated tests. It remains disabled in the regular host.
 
 <details>
 <summary><strong>Setup</strong> · Apps, VPNs and host requirements</summary>
@@ -76,7 +77,7 @@ The [free ntfy.sh limit](https://docs.ntfy.sh/publish/#limitations) is 250 publi
 
 | Client | Can I choose the model and thinking level? |
 | --- | --- |
-| TurnTether | **Yes, both** before sending. Queue phone-controlled turns today. [Desktop queueing is planned](ROADMAP.md#desktop-control). |
+| TurnTether | **Yes, both** before sending. Queue phone-controlled turns today. [Desktop queueing is in testing](lab.md#shared-turn-pilot). |
 | OpenAI Remote | **Unverified** for both settings and queueing. |
 | Codex Local Remote | **Yes, both** between turns. Edit queued messages. |
 | Codex Mobile Bridge | **Yes.** Both are saved with each queued message. Retries when the chat unlocks. |

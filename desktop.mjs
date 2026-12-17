@@ -236,6 +236,7 @@ export async function desktopProbe({
         env: {
           ...env,
           CODEX_ELECTRON_USER_DATA_PATH: path.join(root, "profile"),
+          TURNTETHER_PHYSICAL_LAB: process.argv.includes("--physical-test") ? "1" : "0",
           CODEX_SQLITE_HOME: env.CODEX_HOME,
           CODEX_APP_SERVER_WS_URL:
             "ws://127.0.0.1:" + service.address().port + route,
@@ -256,7 +257,7 @@ export async function desktopProbe({
         attached &&
         (ui().invoked || (upstreamFactory && ui().TTConnected)) &&
         confirmed.has("thread/turns/list"),
-      upstreamFactory ? 28000 : 19500,
+      upstreamFactory || process.argv.includes("--shared-test") ? 28000 : 19500,
     );
     if (upstreamFactory && !confirmed.has("account/read"))
       throw Error("Desktop did not check local account");

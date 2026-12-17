@@ -220,7 +220,7 @@ function open(id, title) {
   button(nav, "‹ Chats", list);
   element(nav, "div", title || "Conversation", "title");
   if (pages.length) {
-    current = { ...pages[0], write: false, canReply: false, desktopSteer: false };
+    current = { ...pages[0], write: false, canReply: false, desktopSteer: false, desktopQueue: false };
     draw("open");
   } else element(main, "p", "Waiting for this conversation…");
   persist();
@@ -353,14 +353,14 @@ function state() {
 function composer(v) {
   const busy = v.status === "inProgress";
   const mode = !v.id ? "new" : v.canReply ? "reply" : busy ? "steer" : "send";
-  const layout = v.desktopSteer ? "desktopSteer" : mode;
+  const layout = v.desktopSteer ? (v.desktopQueue ? "desktopQueue" : "desktopSteer") : mode;
   if (foot.dataset.mode === layout && $("textarea")) return;
   remember();
   foot.replaceChildren();
   foot.dataset.mode = layout;
   const input = element(foot, "textarea");
   input.rows = 2;
-  input.placeholder = v.desktopSteer ? "Steer active Desktop work…" : busy
+  input.placeholder = v.desktopSteer && !v.desktopQueue ? "Steer active Desktop work…" : busy
     ? "Correct this turn or queue the next…"
     : "Message Codex…";
   input.value = drafts.get(v.id || "new") || "";
@@ -433,7 +433,7 @@ function composer(v) {
     () => submit(mode),
     true,
   );
-  if (busy && !v.desktopSteer) button(foot, "Queue next", () => submit("queue"));
+  if (busy && (!v.desktopSteer || v.desktopQueue)) button(foot, "Queue next", () => submit("queue"));
 }
 function newChat() {
   if (pending) return;

@@ -17,8 +17,8 @@ The [Android guide](android.md) explains how to use the preview. The [lab guide]
 | Task | Today and intended behavior |
 | --- | --- |
 | Follow a running Desktop chat | **Today** · Read saved text. Updates can lag or miss partial output. **Planned** · Follow live progress, identify gaps and catch up from history. |
-| Correct a running Desktop turn | **Lab only** · A simulated phone steered the same turn in an isolated Desktop. **Planned first** · Do this in regular use and reject stale corrections. |
-| Queue a Desktop follow-up | **Lab only** · A queued follow-up ran once after reconnect. **Planned** · Show it on both devices and allow cancellation before it starts. |
+| Correct a running Desktop turn | **Lab only** · The Android interface in Edge steered a turn started from the isolated Desktop composer. **Planned first** · Do this in regular use and reject stale corrections. |
+| Queue a Desktop follow-up | **Lab only** · The phone UI displayed a queued follow-up that ran once after disconnect. **Planned** · Show it on both devices and allow cancellation before it starts. |
 | Stop work | **Planned.** Confirm the conversation and active turn before stopping. A lost connection must never stop work. |
 | Reply after Desktop finishes | **Today** · Confirm an unlocked, completed chat. Desktop may need a reload. **Planned** · Show the reply on both devices without reopening the chat. |
 | Start work on the phone | **Today** · Start a separate text chat, steer or queue while the current TurnTether host controls it. **Planned** · Start a task in a chosen Desktop project with its normal permissions. |
@@ -102,6 +102,8 @@ These are open product decisions. They have no assigned milestone.
 - **Silent actions** · Automatically approving requests, replaying uncertain prompts, sending offline drafts without review or forcibly taking control of another session.
 
 ## Milestones
+
+**Milestone 1 is in testing.** The [shared broker and phone interface](lab.md#shared-turn-pilot) passed with an isolated Windows Desktop, synthetic model and browser client. Physical Android, real account compatibility and everyday startup remain unverified. The regular host stays independent.
 
 Work proceeds in priority order. Physical network and usability checks can run alongside Desktop integration. These are acceptance criteria for future work.
 

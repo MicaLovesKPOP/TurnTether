@@ -13,6 +13,13 @@ import { once } from "node:events";
 import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
 const exe = process.argv[2];
+const physical = process.argv.includes("--physical-test");
+const sharing = process.argv.includes("--shared-test");
+if ((physical || process.argv.includes("--phone-ui")) && !sharing)
+  throw Error("Requires --shared-test");
+if (physical && (process.argv.includes("--phone-ui") || !process.stdout.isTTY))
+  throw Error("Physical test requires a private interactive terminal");
+if (sharing && !process.argv.includes("--send-test")) throw Error("Requires --desktop --send-test");
 assert(path.isAbsolute(exe));
 if (process.argv.includes("--send-test") && !process.argv.includes("--desktop"))
   throw Error("--send-test requires --desktop");
@@ -47,8 +54,9 @@ const stub = http.createServer(async (req, res) => {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
   const body = JSON.parse(Buffer.concat(chunks));
-  const i = requests.length;
-  requests.push(JSON.stringify(body.input));
+  const concurrent = sharing && JSON.stringify(body.input).includes("IndependentFixture");
+  const i = concurrent ? 90 : requests.length;
+  if (!concurrent) requests.push(JSON.stringify(body.input));
   const id = "resp_" + i,
     mid = "msg_" + i,
     text = "LAB_REPLY_" + i;
@@ -83,7 +91,7 @@ const stub = http.createServer(async (req, res) => {
     content_index: 0,
     delta: text,
   });
-  if (i < 2) await new Promise((r) => (gates[i] = r));
+  if (concurrent || i < 2 || (sharing && [4,5].includes(i))) await new Promise((r) => (gates[i] = r));
   item.content = [{ type: "output_text", text, annotations: [] }];
   item.status = "completed";
   event("response.output_item.done", { output_index: 0, item });
@@ -178,7 +186,7 @@ function buffer(threadId) {
     },
   };
 }
-let desktop;
+let desktop, shared, observer;
 async function run() {
   stub.listen(0, host);
   await once(stub, "listening");
@@ -294,13 +302,18 @@ async function run() {
   const id = initial.turn.id;
   await until(() => gates[2]);
   const watcher = await join("labWatcher", stream);
+  if (sharing) {
+    const { broker } = await import("./broker.mjs");
+    observer = await join("labShared");
+    shared = await broker({url,token,threadId,dir:root});
+  }
   if (process.argv.includes("--desktop")) {
     log("connecting isolated Windows Desktop");
     const { desktopProbe } = await import("./desktop.mjs");
     desktop = await desktopProbe({
       env,
       root,
-      url,
+      url:shared?.url ?? url,
       token,
       threadId,
       until,
@@ -493,6 +506,36 @@ async function run() {
     );
   }
   if (desktop && process.argv.includes("--send-test")) {
+    if (sharing) {
+      log("checking Desktop-origin live control");
+      const other = await open("independentFixture");
+      const second = await other.call("thread/start", {
+        cwd:root, modelProvider:"fixture", historyMode:"paginated",
+        sandbox:"read-only", approvalPolicy:"never"
+      });
+      const unrelated = second.thread.id;
+      assert.notEqual(unrelated,threadId);
+      const running = await other.call("turn/start",{threadId:unrelated,input:input("IndependentFixture")});
+      await until(()=>gates[90]);
+      await assert.rejects(shared.handle({id:unrelated,action:"steer",turn:running.turn.id,
+        text:"STALE",request:randomUUID()}));
+      const { checkShared } = await import("./shared-check.mjs");
+      fs.writeFileSync(path.join(root, "request-send"), "");
+      await checkShared({root,shared,threadId,main,history,desktop,gates,until,requests});
+      assert.deepEqual(await history(observer),await history(main));
+      assert.deepEqual(await history(final),await history(main));
+      const otherHistory = async () => (await other.call("thread/turns/list",
+        {threadId:unrelated,itemsView:"full"})).data;
+      assert.equal((await otherHistory())[0].status,"inProgress");
+      gates[90]();
+      await until(async()=> (await otherHistory())[0].status==="completed");
+      const isolated=await otherHistory();
+      assert.equal(isolated.length,1);
+      assert.equal(isolated[0].id,running.turn.id);
+      assert(!JSON.stringify(isolated).includes("DesktopCorrection"));
+      log("PASS five matching turns and independent concurrent conversation");
+      return;
+    }
     log("checking reverse delivery");
     fs.writeFileSync(path.join(root, "request-send"), "");
     await until(
@@ -535,7 +578,7 @@ const deadline = setTimeout(() => {
   proc?.kill();
   console.error("deadline");
   process.exit(2);
-}, 63000);
+}, physical ? 230000 : sharing ? 78000 : 63000);
 try {
   await run();
 } catch (e) {
@@ -543,6 +586,7 @@ try {
   process.exitCode = 1;
 } finally {
   clearTimeout(deadline);
+  shared?.close();
   await desktop?.close();
   for (const ws of clients) ws.close();
   for (const release of gates) release?.();

@@ -14,6 +14,7 @@ $seen=@{}
 $skips=0
 $ready=[datetime]::UtcNow.AddSeconds(5)
 $until=[datetime]::UtcNow.AddSeconds(78)
+if ($env:TURNTETHER_PHYSICAL_LAB -eq '1') { $until=[datetime]::UtcNow.AddSeconds(230) }
 $invoke=[Windows.Automation.InvokePattern]::Pattern
 while ([datetime]::UtcNow -lt $until -and !(Test-Path 'stop-desktop')) {
   Start-Sleep -Milliseconds 350
@@ -48,7 +49,7 @@ while ([datetime]::UtcNow -lt $until -and !(Test-Path 'stop-desktop')) {
           $seen['composer']=$true
           $edit=$item
         }
-        foreach ($match in [regex]::Matches($c.Name,'LAB_FIRST|LAB_STEER|LAB_NEXT|LAB_REPLY_[0-4]|LAB_MAIN_AGAIN|TurnTetherReply|Finish Windows setup|Try again|Skip')){
+        foreach ($match in [regex]::Matches($c.Name,'LAB_FIRST|LAB_STEER|LAB_NEXT|DesktopCorrection|DesktopFollowup|LAB_REPLY_[0-6]|LAB_MAIN_AGAIN|TurnTetherReply|Finish Windows setup|Try again|Skip')){
           $seen[$match.Value]=$true
         }
       }
