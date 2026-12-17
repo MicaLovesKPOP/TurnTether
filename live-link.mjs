@@ -67,7 +67,46 @@ export function desktopClient(dir){
 
 export function combined(app,call){
   async function handle(q){
-    const live=await call({action:"status"}).catch(()=>null);
+    const reply=["replyCheck","replyDesktop","replyIndependent","reply"].includes(q.action);
+    let live;
+    try {live=await call({action:"status"});}
+    catch(e){
+      // Missing descriptor is normal on a standalone installation. A broken
+      // connection to a configured broker must never imply independent access.
+      if(reply && e.code!=="ENOENT")
+        throw new ClientError("Cannot verify Desktop. No reply sent. Refresh first.");
+    }
+    if(reply){
+      if(!q.id || !q.turn || live?.ids.includes(q.id))
+        throw new ClientError("Conversation changed. No reply sent. Refresh first.");
+      if(live && !live.connected)
+        throw new ClientError("Desktop is reconnecting. No reply sent.");
+      const read={action:"view",id:q.id,request:randomUUID()};
+      let view;
+      if(live?.connected){
+        try {view=await call(read);}
+        catch {throw new ClientError("Cannot verify Desktop ownership. No reply sent.");}
+        if(!view.unloaded && !view.desktopReply)
+          throw new ClientError("Desktop is busy or unavailable. No reply sent.");
+      }
+      const desktop=view?.desktopReply===true;
+      if(!desktop && q.action==="replyCheck")view=await app.handle(read);
+      if((desktop || q.action==="replyCheck") && (!view.canReply || view.turn!==q.turn ||
+          view.id!==q.id || view.status!=="completed" || view.queued))
+        throw new ClientError("Conversation changed. No reply sent. Refresh first.");
+      const route=desktop?"replyDesktop":"replyIndependent";
+      if(q.action==="replyCheck")return {route,target:q.id,turn:q.turn};
+      const confirmed=q.action==="reply" ? (q.desktopReply===true?"replyDesktop":"replyIndependent") : q.action;
+      if(confirmed!==route)
+        throw new ClientError("Reply destination changed. No reply sent. Refresh and confirm again with version 0.6.2 or newer.");
+      const send={...q,action:"reply",desktopReply:desktop};
+      if(!desktop)return app.handle(send);
+      try {return await call(send);}
+      catch(e){
+        if(e instanceof ClientError)throw e;
+        throw new ClientError("Delivery unknown. Check Desktop history before resending.");
+      }
+    }
     if(q.action==="list"){
       const result=await app.handle(q);
       result.liveDesktop=!!live?.connected;
@@ -86,11 +125,6 @@ export function combined(app,call){
         }
         throw new ClientError("Check Desktop history and queue before trying again.");
       }
-    }
-    if(q.desktopReply===true && q.action==="reply"){
-      if(!live?.connected)throw new ClientError("Desktop disconnected. No reply sent.");
-      try {return await call(q);}
-      catch(e) {if(e instanceof ClientError)throw e;throw new ClientError("Delivery unknown. Check Desktop history before resending.");}
     }
     if(live?.connected && ["view","older"].includes(q.action)){
       try {

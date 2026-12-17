@@ -52,13 +52,51 @@ function enable(value) {
   for (const b of foot.querySelectorAll("button,textarea,select"))
     b.disabled = !value;
 }
-let sendingAction;
+let sendingAction, replyDraft;
+const replyDialog=$("#replyDialog");
+function cancelReply(message="Cancelled · Draft kept.") {
+  replyDraft=null;
+  pending=false;
+  waiting=false;
+  if(replyDialog.open)replyDialog.close();
+  enable(true);
+  receipt(message,true);
+  if(current?.id)state();
+}
+$("#cancelReply").onclick=()=>cancelReply();
+replyDialog.oncancel=e=>{e.preventDefault();cancelReply();};
+function confirmReply(v){
+  if(!replyDraft || !pending || sendingAction!=="replyCheck" ||
+      v.target!==replyDraft.id || v.turn!==replyDraft.turn ||
+      !["replyDesktop","replyIndependent"].includes(v.route))
+    return cancelReply("Could not verify this chat. No reply sent.");
+  const desktop=v.route==="replyDesktop";
+  $("#replyTitle").textContent=current.title||"Confirm reply";
+  $("#replyDetail").textContent=desktop
+    ? "Desktop owns this chat. Codex can use tools and change files with Desktop permissions. Approvals stay on the PC."
+    : "This sends a text-only reply through the independent host. It cannot change project files.";
+  const send=$("#confirmReply");
+  send.textContent=desktop?"Send via Desktop":"Send text only";
+  send.onclick=()=>{
+    if(!replyDraft || replyDraft.id!==current?.id || replyDraft.turn!==current?.turn)
+      return cancelReply("Conversation changed. No reply sent.");
+    const args=replyDraft;
+    replyDraft=null;
+    pending=false;
+    replyDialog.close();
+    enable(true);
+    call(v.route,args);
+  };
+  receipt("Ready to confirm · No reply sent yet");
+  replyDialog.showModal();
+}
 function receipt(message="",error=false) {
   const box=$("#delivery");
   box.toggleAttribute("data-error",error);
   box.textContent=message;
 }
 function uncertain() {
+  if(sendingAction==="replyCheck")return cancelReply("Could not verify the reply destination. No reply sent.");
   receipt("Delivery unknown · Check history before resending. Your draft is saved.",true);
   show("Delivery unknown. Check the conversation before sending again.");
   pending = false;
@@ -129,10 +167,10 @@ async function call(action, args = {}) {
     remember();
     persist();
     sendingAction=action;
-    receipt("Sending to PC…");
+    receipt(action==="replyCheck" ? "Checking which app owns this chat…" : "Sending to PC…");
     enable(false);
   }
-  show(write ? "Sending…" : cache.size ? "Cached · updating…" : "Loading…");
+  show(action==="replyCheck" ? "Checking reply destination…" : write ? "Sending…" : cache.size ? "Cached · updating…" : "Loading…");
   try {
     const packet = await channel.seal({ action, request, receipts:write, ...args });
     if (request !== token || ws !== connection) return;
@@ -454,22 +492,19 @@ function composer(v) {
     if (!text) return receipt(input.dataset.hint ? "Press Space to accept the suggestion first." : "Enter a message first.",true);
     if (new TextEncoder().encode(text).length > 2200)
       return receipt("Message is too long. Limit is 2,200 UTF-8 bytes.");
-    if (
-      action === "reply" &&
-      !confirm(
-        current?.desktopReply ? "Reply through Desktop using its current permissions? Codex may use tools and change files. Approvals stay on the PC." : "Continue this same conversation in TurnTether? Only proceed if Desktop has finished. Avoid sending from Desktop at the same time. This is a text-only reply.",
-      )
-    )
-      return;
-    call(action, {
+    const args={
       id: current?.id,
       turn: current?.turn,
       desktop: current?.desktopSteer || undefined,
-      desktopReply: current?.desktopReply || undefined,
       text,
       model: picker?.value || undefined,
       effort: thinking?.value || undefined,
-    });
+    };
+    if(action==="reply"){
+      replyDraft=args;
+      return call("replyCheck",{id:args.id,turn:args.turn});
+    }
+    call(action,args);
   }
   button(
     foot,
@@ -559,7 +594,9 @@ function markdown(parent, text) {
 
 function render(v, cached = false) {
   clearTimeout(timeout);
+  if(v.route)return confirmReply(v);
   if (v.error) {
+    if(pending && sendingAction==="replyCheck")return cancelReply(v.error+" Draft kept.");
     if(!pending){ show(v.error); return; }
     pending = false;
     const unknown=/unknown|uncertain|cannot confirm|before trying again/i.test(v.error);
@@ -789,6 +826,8 @@ $("#refresh").onclick = () => {
   else refresh();
 };
 $("#reset").onclick = () => {
+  if(pending)return;
+  replyDraft=null;
   if (!confirm("Forget this PC on this phone?")) return;
   clearTimeout(retry);
   clearTimeout(timeout);
@@ -818,6 +857,7 @@ $("#reset").onclick = () => {
   pair();
 };
 window.goBack = () => {
+  if(replyDialog.open){cancelReply();return true;}
   if (current) {
     list();
     return true;

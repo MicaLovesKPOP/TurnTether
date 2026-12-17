@@ -155,3 +155,13 @@ On 17 December 2026 with Windows package 26.1212.5555.0, Node 24 and Android 15,
 The 0.6 launcher uses a separate phone host, an authenticated loopback engine and an encrypted local link. An isolated rehearsal exercised the new link, account check and relay with a simulated phone. A normal profile cold start loaded recent chats and returned the Live status and test chat through the regular relay. No prompts were submitted in ordinary user chats. The release APK and login shortcut still need physical testing together.
 
 Run `npm test` for competing turns, account changes, duplicate and stale requests, disconnect and fallback. Run the shared phone UI test above for a synthetic Desktop turn, correction, one queued follow-up, disconnect and independent work. The general crash and login recovery plan remains open.
+
+### Reply verification in 0.6.2
+
+On 17 December 2026, a test harness extracted the signed APK’s HTML and JavaScript and loaded them in headless Edge. It supplied a test Android bridge and loopback transport adapter. Each run used a dedicated conversation, an isolated Desktop window, a signed-in engine and a separate pairing key. The harness started from cached history missing the Desktop ownership flag. A legacy request without the flag was rejected before submission. Clicking **Reply** checked the chat without the draft. **Send via Desktop** submitted one fixed test message with model and thinking settings.
+
+- Over ntfy.sh, Desktop showed the answer and the simulated phone received acceptance and progress. The final update did not appear on the simulated phone. The relay reported zero remaining messages.
+- Over the private loopback route, both interfaces showed the answer automatically.
+- A fresh process matched the client request ID to exactly one saved user message in each test, verified the completed answer and found an empty queue.
+
+These checks cover the packaged interface and signed-in routing. Android WebView, the native Android bridge and physical networks still need testing together. Run `npm test` and `node ui-check.mjs "<path-to-Edge>"` for regression coverage without a signed-in send.

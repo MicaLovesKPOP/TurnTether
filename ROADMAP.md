@@ -1,6 +1,6 @@
 # TurnTether feature roadmap
 
-**Android and Windows · 0.6.1-preview · 17 December 2026**
+**Android and Windows · 0.6.2-preview · 17 December 2026**
 
 The goal is to leave a task running in Codex Desktop, pick up the same conversation on Android, correct it or answer a question, and return to the PC with one coherent history. The PC runs Codex. The phone should be free to disconnect at any time.
 
@@ -20,7 +20,7 @@ The [Android guide](android.md) explains how to use the preview. The [lab guide]
 | Correct a running Desktop turn | **Today** · Opt in to Desktop Live. Steer an acknowledged Desktop turn. Reject stale or disconnected turns. |
 | Queue a Desktop follow-up | **Today** · Queue text on a confirmed live turn. **Planned** · Edit or cancel queued work. |
 | Stop work | **Planned.** Confirm the conversation and active turn before stopping. A lost connection must never stop work. |
-| Reply after Desktop finishes | **Today** · Use the loaded Desktop writer for a completed idle chat or reply independently when unlocked. Independent replies may need a reload. **Planned** · Show the reply on both devices without reopening the chat. |
+| Reply after Desktop finishes | **Today** · Confirm Desktop or independent text-only permissions before sending. The host checks ownership again at send time. Independent replies may need a reload. **Planned** · Show the reply on both devices without reopening the chat. |
 | Start work on the phone | **Today** · Start a separate text chat, steer or queue while the current TurnTether host controls it. **Planned** · Start a task in a chosen Desktop project with its normal permissions. |
 | Switch between devices | **Today** · Avoid sending from both at once. **Planned** · Show which device is active, reconcile concurrent actions and preserve one history. |
 
