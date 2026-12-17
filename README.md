@@ -1,8 +1,8 @@
 # TurnTether
 
-TurnTether lets you read Codex conversations on Android and reply from your phone when your Windows PC is online. Leave your existing VPN or ad blocker running. The PC and phone both connect out to an encrypted message relay.
+TurnTether lets you read Codex conversations on Android and reply from your phone when your Windows PC is online. Leave your existing VPN or ad blocker running. By default both devices connect out to ntfy.sh. You can also [choose private routes and automatic fallback](android.md#connection-order).
 
-**[AGPL-3.0-or-later](#license)** · **Android preview · 0.4.0** · [Build and pair](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Contribute](CONTRIBUTING.md)
+**[AGPL-3.0-or-later](#license)** · **Android · 0.5.0-preview** · [Build and pair](android.md#try-it) · [Compare clients](#comparing-mobile-access-to-codex) · [Contribute](CONTRIBUTING.md)
 
 - Reopen a recent conversation from the encrypted phone cache. Scroll up for earlier messages and distinguish progress updates from final answers.
 - Choose a model and a supported thinking level for a new message. Recover unfinished drafts after switching apps.
@@ -25,7 +25,8 @@ TurnTether lets you read Codex conversations on Android and reply from your phon
 - A signed-in test resumed a completed conversation in a fresh process and verified both replies under the same thread ID.
 - Automated checks cover stale turns, model and effort validation, pagination, encrypted cache recovery and duplicate submission IDs.
 
-- Send an encrypted prompt through the relay to a signed-in Codex runtime and verify that replaying the packet keeps a single turn.
+- A signed-in relay test verified that replaying an encrypted request kept a single turn.
+- A browser simulation switched from a failed LAN route to a VPN endpoint and kept a lost acknowledgement from triggering a second send. Private routes still need physical phone testing.
 
 The isolated Desktop lab also demonstrated the following with a simulated phone.
 
@@ -49,7 +50,7 @@ A late connection can miss text that has already streamed. The lab keeps a short
 | [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | **Queue only.** Sends when Desktop releases the chat. |
 | [LooPilot](https://github.com/huangbwww/LooPilot) | **Unverified.** Desktop may miss replies sent via the bridge. |
 
-**Why TurnTether 0.4?** Keep your Android VPN or ad blocker running and read recent chats and drafts offline from an encrypted cache. You can steer or queue turns started by the current TurnTether host. [Live Desktop steering](lab.md#windows-desktop) is still a lab experiment.
+**Why TurnTether?** Keep your Android VPN or ad blocker running and read recent chats and drafts offline from an encrypted cache. You can steer or queue turns started by the current TurnTether host. [Live Desktop steering](lab.md#windows-desktop) is still a lab experiment.
 
 <details>
 <summary><strong>Setup</strong> · Apps, VPNs and host requirements</summary>
@@ -62,7 +63,9 @@ A late connection can miss text that has already streamed. The lab keeps a short
 | Codex Mobile Bridge | **Installable web app** and Tailscale on both devices. This can conflict with VPN-based ad blockers. |
 | LooPilot | **Android or web** on a local network. The optional temporary tunnel gets a new address on restart. |
 
-TurnTether uses an [encrypted relay](android.md#transport). The relay sees connection metadata and imposes usage limits.
+**TurnTether routes** · Use the default outbound relay or [rank your own LAN, VPN and private relay endpoints](android.md#connection-order). The app can switch automatically. Private routes require a trusted TLS endpoint. You can exclude ntfy.sh entirely.
+
+The [free ntfy.sh limit](https://docs.ntfy.sh/publish/#limitations) is 250 published messages per day. Reads, replies and changed snapshots can each cost messages. This is separate from Codex usage. [What the relay sees](android.md#transport)
 
 </details>
 
@@ -101,7 +104,7 @@ TurnTether [replies](android.md#reply-in-an-existing-chat) use a read-only sandb
 
 | Client | What survives a disconnect? |
 | --- | --- |
-| TurnTether | **Recent text and drafts.** Reading resumes on reconnect. Offline sends need another tap. |
+| TurnTether | **Recent text and drafts.** Reads resume on fallback. Unconfirmed sends require a history check. |
 | OpenAI Remote | **Offline history unverified.** Remote work requires a reachable host. |
 | Codex Local Remote | **Editable drafts.** Restores events and scroll position on reconnect. |
 | Codex Mobile Bridge | **App interface.** Replays a limited number of missed events. |

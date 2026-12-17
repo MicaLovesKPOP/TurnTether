@@ -9,7 +9,7 @@
     />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src wss://ntfy.sh; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src wss:; base-uri 'none'; form-action 'none'"
     />
     <title>TurnTether</title>
     <style>
@@ -212,6 +212,15 @@
         font-size: 15px;
       }
     #license {display:block; padding:3px 0; min-height:0; color:#85e6c6; background:transparent; font-size:12px}
+    dialog {color:inherit;background:#101818;border:1px solid #344640;border-radius:16px;width:min(92vw,440px)}
+    dialog::backdrop {background:#000b}
+    #privateRoutes > div {display:flex;align-items:end;gap:8px;margin-bottom:12px}
+    #privateRoutes label {flex:1;min-width:0}
+    #privateRoutes button {font-size:13px}
+    #privateRoutes > div:first-child button {visibility:hidden}
+    dialog input[type=checkbox] {width:20px;vertical-align:middle}
+    #route {background:none;color:#85e6c6;font-size:13px;padding:4px 0;min-height:32px}
+    #routeError {color:#ffb1a6}
     </style>
   </head>
   <body>
@@ -219,6 +228,21 @@
       <strong>TurnTether<button id="license">License &amp; source</button></strong><button id="refresh">Refresh</button
       ><button id="reset">Unpair</button>
     </header>
+    <dialog id="settings">
+      <strong>Connection order</strong>
+      <p>Try each address from top to bottom. Leave unused routes blank. Connect your own VPN first if needed.</p>
+      <div id="privateRoutes">
+        <div><label>Local network<input type="url" id="lan" maxlength="255" placeholder="wss://pc.example.org"></label><button aria-label="Move LAN up">↑ Up</button></div>
+        <div><label>VPN network<input type="url" id="vpn" maxlength="255" placeholder="wss://pc.example.ts.net"></label><button aria-label="Move VPN up">↑ Up</button></div>
+        <div><label>Private relay<input type="url" id="relay" maxlength="255" placeholder="wss://relay.example.org"></label><button aria-label="Move private relay up">↑ Up</button></div>
+      </div>
+      <label><input id="ntfy" type="checkbox"> Use ntfy.sh as the last route</label>
+      <p>Only enter endpoints you trust. Each service sees your IP and traffic timing. Unconfirmed sends are never retried automatically.</p>
+      <div id="routeError" role="alert"></div>
+      <button id="cancelRoutes">Cancel</button> <button class="accent" id="applyRoutes">Save and try</button>
+    </dialog>
+    <div><button id="route">Connection settings</button></div>
+    <button hidden id="uncertain">Delivery unknown · Check history before resending. Tap to dismiss.</button>
     <div id="status" role="status"></div>
     <nav></nav>
     <main></main>

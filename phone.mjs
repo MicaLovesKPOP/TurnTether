@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { routes, privateSocket } from "./routes.mjs";
 import { wire } from "./wire.mjs";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -54,12 +55,49 @@ function enable(value) {
 function uncertain() {
   show("Delivery unknown. Check the conversation before sending again.");
   pending = false;
+  $("#uncertain").hidden = false;
   enable(false);
 }
+let config = JSON.parse(Android.routes?.() || "{}");
+let candidates = routes(config), selected = 0, detach;
+function transmit(packet, token) {
+  if (!online || ws?.readyState !== 1) return window.deliveryFailed(token);
+  if (candidates[selected].url) ws.send(packet);
+  else Android.publish(channel.send, packet, token);
+}
+for (const up of document.querySelectorAll("#privateRoutes button")) {
+  up.onclick = () => {
+    const row = up.parentNode;
+    row.previousElementSibling?.before(row);
+  };
+}
+$("#route").onclick = () => {
+  for (const id of config.order ?? ["lan","vpn","relay"])
+    $("#privateRoutes").append($("#" + id).closest("div"));
+  for (const id of ["lan","vpn","relay"]) $("#" + id).value = config[id] || "";
+  $("#ntfy").checked = candidates.some(r => !r.url);
+  $("#routeError").textContent = "";
+  $("#settings").showModal();
+};
+$("#cancelRoutes").onclick = () => $("#settings").close();
+$("#applyRoutes").onclick = () => {
+  if (pending) { $("#routeError").textContent = "Wait for the current send."; return; }
+  const order = Array.from(document.querySelectorAll("#privateRoutes input"), el => el.id);
+  const next = {ntfy:$("#ntfy").checked, order};
+  for (const id of ["lan","vpn","relay"]) next[id] = $("#" + id).value.trim();
+  try {
+    const checked = routes(next);
+    Android.saveRoutes(JSON.stringify(next));
+    candidates = checked;
+    config = next;
+    $("#settings").close();
+    connect();
+  } catch { $("#routeError").textContent = "Choose ntfy.sh or enter a valid wss://host address without a path."; }
+};
 let readRetries = 0;
 function readFailure() {
   waiting = false;
-  if (channel && !pending && !document.hidden && readRetries++ === 0) connect();
+  if (channel && !pending && !document.hidden && readRetries++ === 0) connect((selected + 1) % candidates.length);
   else show("No reply · check the PC host and refresh");
 }
 async function call(action, args = {}) {
@@ -79,7 +117,7 @@ async function call(action, args = {}) {
   request = crypto.randomUUID();
   sequence = -1;
   clearTimeout(timeout);
-  const token = request;
+  const token = request, connection = ws;
   if (write) {
     remember();
     enable(false);
@@ -87,12 +125,12 @@ async function call(action, args = {}) {
   show(write ? "Sending…" : cache.size ? "Cached · updating…" : "Loading…");
   try {
     const packet = await channel.seal({ action, request, ...args });
-    if (request !== token) return;
+    if (request !== token || ws !== connection) return;
     timeout = setTimeout(() => {
       if (write) uncertain();
       else readFailure();
     }, 20000);
-    Android.publish(channel.send, packet, token);
+    transmit(packet, token);
   } catch {
     clearTimeout(timeout);
     pending = false;
@@ -100,11 +138,12 @@ async function call(action, args = {}) {
     show("Could not send. Try a shorter message.");
   }
 }
-window.deliveryFailed = (id) => {
+window.deliveryFailed = (id, statusCode) => {
   if (id === request) {
     clearTimeout(timeout);
     if (pending) uncertain();
     else readFailure();
+    if (statusCode === 429) show("ntfy rate limit reached. Try a private route or wait before refreshing.");
   }
 };
 const cache = new Map();
@@ -181,7 +220,7 @@ function open(id, title) {
   button(nav, "‹ Chats", list);
   element(nav, "div", title || "Conversation", "title");
   if (pages.length) {
-    current = { ...pages[0], write: false, canReply: false };
+    current = { ...pages[0], write: false, canReply: false, desktopSteer: false };
     draw("open");
   } else element(main, "p", "Waiting for this conversation…");
   persist();
@@ -224,7 +263,7 @@ async function older() {
       id: current.id,
       ...step,
     });
-    if (token === olderToken) Android.publish(channel.send, packet, token);
+    if (token === olderToken) transmit(packet, token);
   } catch {
     fail();
   }
@@ -281,7 +320,7 @@ function draw(mode) {
         (current.effort ? " · " + pretty(current.effort) : ""),
     );
   if (
-    (current.write || current.canReply) &&
+    (current.write || current.canReply || current.desktopSteer) &&
     ["completed", "inProgress"].includes(current.status) &&
     !pending
   )
@@ -301,7 +340,7 @@ function state() {
   show(
     (current.write
       ? "TurnTether"
-      : current.canReply
+      : current.desktopSteer ? "Desktop · live" : current.canReply
         ? "Desktop"
         : "Desktop · view only") +
       " · " +
@@ -314,13 +353,14 @@ function state() {
 function composer(v) {
   const busy = v.status === "inProgress";
   const mode = !v.id ? "new" : v.canReply ? "reply" : busy ? "steer" : "send";
-  if (foot.dataset.mode === mode && $("textarea")) return;
+  const layout = v.desktopSteer ? "desktopSteer" : mode;
+  if (foot.dataset.mode === layout && $("textarea")) return;
   remember();
   foot.replaceChildren();
-  foot.dataset.mode = mode;
+  foot.dataset.mode = layout;
   const input = element(foot, "textarea");
   input.rows = 2;
-  input.placeholder = busy
+  input.placeholder = v.desktopSteer ? "Steer active Desktop work…" : busy
     ? "Correct this turn or queue the next…"
     : "Message Codex…";
   input.value = drafts.get(v.id || "new") || "";
@@ -393,7 +433,7 @@ function composer(v) {
     () => submit(mode),
     true,
   );
-  if (busy) button(foot, "Queue next", () => submit("queue"));
+  if (busy && !v.desktopSteer) button(foot, "Queue next", () => submit("queue"));
 }
 function newChat() {
   if (pending) return;
@@ -558,74 +598,99 @@ function render(v, cached = false) {
     older();
   }
 }
-function connect() {
-  if (!channel) return;
+function connect(index = 0) {
+  if (!channel || pending) return;
   clearTimeout(retry);
+  clearTimeout(timeout);
+  waiting = false;
   if (olderToken) {
     olderToken = null;
     queuedOlder = true;
   }
+  selected = index;
+  const route = candidates[index];
+  detach?.();
+  detach = null;
   const old = ws;
+  ws = null;
   online = false;
   lastFrame = Date.now();
-  const sock = (ws = new WebSocket("wss://ntfy.sh/" + channel.receive + "/ws"));
   old?.close();
+  $("#route").textContent = "Connecting · " + route.label;
   show(cache.size ? "Cached · reconnecting…" : "Connecting…");
+  let sock;
+  function failed() {
+    if (sock !== ws) return;
+    online = false;
+    clearTimeout(timeout);
+    if (pending) uncertain();
+    else show("Offline · showing saved content");
+    detach?.();
+    ws = null;
+    sock?.close();
+    $("#route").textContent = "Offline · Connections";
+    const next = (index + 1) % candidates.length;
+    retry = setTimeout(() => connect(next), next ? 100 : 4000);
+  }
+  try {
+    sock = ws = new WebSocket(route.url || "wss://ntfy.sh/" + channel.receive + "/ws");
+  } catch { sock = null; failed(); return; }
+  function ready() {
+    if (sock !== ws) return;
+    online = true;
+    lastFrame = Date.now();
+    $("#route").textContent = route.label + " · Connections";
+    if (current && !current.id) show("New chat · ready");
+    else refresh();
+  }
+  function receive(v) {
+    if (sock !== ws) return;
+    lastFrame = Date.now();
+    if (olderToken && v.request === olderToken) {
+      clearTimeout(olderTimer);
+      olderToken = null;
+      if (v.error || v.id !== current?.id) {
+        show(v.error || "Refresh history");
+        return;
+      }
+      pages.push(v);
+      save(v.id, pages);
+      draw("older");
+      state();
+      if (!v.messages.length && more()) older();
+      return;
+    }
+    if (v.request !== request || v.sequence <= sequence) return;
+    sequence = v.sequence;
+    waiting = false;
+    readRetries = 0;
+    if (pending && v.id && !v.error && !v.accepted) {
+      pending = false;
+      drafts.delete(current?.id || "new");
+      persist();
+      current = { id: v.id };
+      foot.replaceChildren();
+    }
+    render(v);
+  }
+  if (route.url) {
+    detach = privateSocket(sock, channel, ready, receive, failed);
+    return;
+  }
+  const opening = setTimeout(failed, 10000);
+  detach = () => clearTimeout(opening);
   sock.onmessage = async (e) => {
     if (ws !== sock) return;
     lastFrame = Date.now();
     try {
       const event = JSON.parse(e.data);
-      if (event.event === "open") {
-        online = true;
-        if (!pending) {
-          if (current && !current.id) show("New chat · ready");
-          else refresh();
-        }
-        return;
-      }
-      if (event.event !== "message") return;
-      const v = await channel.open(event.message);
-      if (sock !== ws) return;
-      if (olderToken && v.request === olderToken) {
-        clearTimeout(olderTimer);
-        olderToken = null;
-        if (v.error || v.id !== current?.id) {
-          show(v.error || "Refresh history");
-          return;
-        }
-        pages.push(v);
-        save(v.id, pages);
-        draw("older");
-        state();
-        if (!v.messages.length && more()) older();
-        return;
-      }
-      if (v.request !== request || v.sequence <= sequence) return;
-      sequence = v.sequence;
-      waiting = false;
-      readRetries = 0;
-      if (pending && v.id && !v.error && !v.accepted) {
-        pending = false;
-        drafts.delete(current?.id || "new");
-        persist();
-        current = { id: v.id };
-        foot.replaceChildren();
-      }
-      render(v);
+      if (event.event === "open" && !online) {
+        clearTimeout(opening);
+        ready();
+      } else if (event.event === "message") receive(await channel.open(event.message));
     } catch {}
   };
-  sock.onclose = () => {
-    if (sock !== ws) return;
-    online = false;
-    if (olderToken) {
-      queuedOlder = true;
-      olderToken = null;
-    }
-    if (pending) uncertain();
-    else show("Offline · showing saved content");
-    retry = setTimeout(connect, 4000);
-  };
+  sock.onclose = sock.onerror = failed;
 }
 function pair() {
   clear();
@@ -634,7 +699,7 @@ function pair() {
   element(
     main,
     "p",
-    "Run TurnTether.cmd on your PC. Enter the private key it displays. Keep it secret. Encrypted messages travel through ntfy.sh.",
+    "Run TurnTether.cmd on your PC. Enter the private key it displays. Keep it secret. Choose your routes in Connection settings. Messages are encrypted.",
   );
   const input = element(main, "input");
   input.id = "key";
@@ -659,7 +724,12 @@ function pair() {
   );
 }
 $("#license").onclick = () => Android.showLicense();
-$("#refresh").onclick = () => (channel ? refresh() : pair());
+$("#uncertain").onclick = () => { $("#uncertain").hidden = true; };
+$("#refresh").onclick = () => {
+  if (!channel) pair();
+  else if (!online || selected > 0) connect();
+  else refresh();
+};
 $("#reset").onclick = () => {
   if (!confirm("Forget this PC on this phone?")) return;
   clearTimeout(retry);
@@ -667,7 +737,13 @@ $("#reset").onclick = () => {
   const old = ws;
   ws = null;
   old?.close();
+  detach?.();
   Android.save("");
+  Android.saveRoutes("{}");
+  config = {};
+  candidates = routes();
+  $("#route").textContent = "Connection settings";
+  $("#uncertain").hidden = true;
   channel = null;
   request = null;
   current = null;
@@ -692,14 +768,14 @@ window.goBack = () => {
 };
 function resume() {
   if (document.hidden || !channel || pending) return;
-  if (!online || ws?.readyState !== 1 || Date.now() - lastFrame > 45000)
+  if (!online || selected > 0 || ws?.readyState !== 1 || Date.now() - lastFrame > 45000)
     connect();
   else if (Date.now() - last > 15000 && !waiting) refresh();
 }
 document.addEventListener("visibilitychange", resume);
 window.addEventListener("online", resume);
 setInterval(() => {
-  if (!document.hidden && channel && !pending && Date.now() - lastFrame > 85000)
+  if (!document.hidden && channel && !pending && !candidates[selected]?.url && Date.now() - lastFrame > 85000)
     connect();
 }, 10000);
 setInterval(() => {

@@ -1,10 +1,10 @@
-# TurnTether for Android · 0.4
+# TurnTether for Android · 0.5.0-preview
 
-This is an experimental preview for a single PC and phone. It needs a signed-in Codex installation on Windows, Node 24, a recent Android System WebView and access to ntfy.sh. No VPN, public listening port or Play services sign-in is required.
+This is an experimental preview for a single PC and phone. It needs a signed-in Codex installation on Windows, Node 24, a recent Android System WebView and at least one route to the phone. The default uses ntfy.sh. No VPN, public listening port or Play services sign-in is required.
 
 ## Try it
 
-1. Clone the repository to a private, writable Windows folder. Install Node 24, JDK 21 and Android SDK Platform 36 with Build Tools 36.0.0. The script expects the SDK under `%LOCALAPPDATA%\Android\Sdk`. From PowerShell in the project folder run `.\build.ps1`. Copy `.lab-tmp\apk\TurnTether.apk` to an Android 10 or newer phone and install it. Keep the generated `turntether-keys` directory private for future updates. The host uses Node built-ins. The lab tests that use WebSockets additionally need `npm ci --ignore-scripts`.
+1. Clone the repository to a private, writable Windows folder. Install Node 24, JDK 21 and Android SDK Platform 36 with Build Tools 36.0.0. The script expects the SDK under `%LOCALAPPDATA%\Android\Sdk`. From PowerShell in the project folder run `.\build.ps1`. Copy `.lab-tmp\apk\TurnTether.apk` to an Android 10 or newer phone and install it. Keep the generated `turntether-keys` directory private for future updates. The default host uses Node built-ins. Private routes and the test suite also need `npm ci --ignore-scripts`.
 2. On the PC, run **TurnTether.cmd**. Enter the displayed 32-character key in the app once. Spaces are optional. Keep the console minimized while using the app. Keep the key private.
 3. Tap a recent conversation, or type part of a title and tap **Search**. Desktop conversations show saved messages and the last reported model when available. Scroll up to fetch earlier saved text, or tap **Earlier**. The host follows Codex history cursors beyond the first 12 turns. Tool output and attachments remain outside this view. Progress, partial and final answers use Codex phase metadata when available. Desktop can still be working even if a saved turn looks complete.
 4. Choose **+ New** for a separate, signed-in, text-only conversation. It uses the PC account and may consume model allowance. Use **Steer now** for a correction or **Queue next** for a follow-up while a turn is running. Leave these conversations closed in Desktop while using the phone. Phone ownership lasts until the host exits. After restart, completed threads can be resumed again.
@@ -31,15 +31,60 @@ When Android suspends the connection, saved messages remain visible. The current
 
 Press Ctrl+C in the PC console or run **Stop-TurnTether.cmd** from the project folder to stop a background host. Wait until phone work finishes first. To revoke access, stop the host and remove only `turntether-private/pair.key`, then relaunch and pair again. Unpair on the phone forgets its local key only. Keep the claim files. Do not copy the host directory, signing key or pairing data into a shared folder. The PC stores the key under the current Windows user and Android uses private app preferences with backup disabled. A compromised device or privileged app can obtain the key. Anyone with it can read saved chats and submit new prompts.
 
+## Connection order
+
+The default is ntfy.sh only. Existing pairings keep working with that default. The private routes are experimental. Update both the PC code and the Android app before using them.
+
+1. Tap **Connections** under the app name or **Connection settings** before pairing.
+2. Enter only the private endpoints you control, for example `wss://pc.example.org`. Use a hostname with a TLS certificate trusted by Android. Paths, credentials and query strings are rejected. Leave unused addresses blank.
+3. Tap **↑ Up** to change priority. **Save and try** starts at the top. Each private connection needs an encrypted response from the paired PC. A socket failure or missed probe advances to the next route. Refresh or returning to the app from a fallback retries the preferred route.
+4. Untick **Use ntfy.sh as the last route** to keep phone traffic off that service. Also disable it on the PC as described below. Unpair resets the phone to defaults.
+
+| If you want… | Configure… |
+| --- | --- |
+| Minimal setup | Leave ntfy.sh enabled on both devices. |
+| A VPN-based ad blocker | LAN first, then a private relay or ntfy.sh. |
+| VPN only | Just the VPN endpoint. Disable ntfy.sh on both devices. |
+| Your own relay | A separate server running the relay below and a trusted TLS proxy. |
+
+**VPN** is an address reachable via a VPN you manage. TurnTether never starts a VPN, binds to a specific Android network or verifies the route taken by the OS. To require a VPN, restrict access to the VPN interface at your proxy or firewall. An address reachable over the public internet can still work outside the VPN.
+
+If all routes fail, cached text remains readable. The phone retries connections and reads. **Check history after a delivery warning.** The app never replays an uncertain send on another route. If a new conversation was in flight, look in recent chats before starting it again.
+
+### LAN and VPN setup
+
+Run `npm ci --ignore-scripts` in the project directory. When the old host is idle and stopped, use the following in a fresh PowerShell session. These variables apply to that session and its children.
+
+~~~powershell
+$env:TURNTETHER_DIRECT = "1"
+# Optional for private-only use
+$env:TURNTETHER_NTFY = "0"
+.\TurnTether.cmd
+~~~
+
+The host listens on **127.0.0.1:8787** only. Put a WebSocket-capable HTTPS reverse proxy on the same PC. Forward the root path to `http://127.0.0.1:8787` and restrict access to the intended LAN or VPN. Enter the proxy’s secure WebSocket address on Android. Never expose the Codex app-server. No listener or proxy is configured by default.
+
+### Optional private relay
+
+For use away from home, run a separate copy of the project on a server you control with Node 24 and `npm ci --ignore-scripts`. Generate a separate 32-byte random token as 64 lowercase hex characters, for example with `node -p "require('node:crypto').randomBytes(32).toString('hex')"`. Keep it out of Git, logs and chat. Never give the relay the TurnTether pairing key.
+
+- On the server, supply the token through `TURNTETHER_RELAY_TOKEN` and run `node relay.mjs`. Proxy WebSocket paths `/` and `/host` over trusted TLS to `http://127.0.0.1:8788`, preserving the Authorization header. Restrict access and rate-limit connections. The service has one phone slot and anyone able to reach it can occupy that slot. It is intended for private deployment.
+- On the PC, set `TURNTETHER_RELAY_TOKEN` to the same token and `TURNTETHER_RELAY` to the proxy address such as `wss://relay.example.org` before starting the host. The PC connects out. This works independently of direct mode.
+- On Android, enter the same address under **Private relay**. Only the PC and relay use the relay token. Android proves pairing through encrypted packets.
+
+The relay forwards packets without a history store. A relay or proxy can see addresses, timing and sizes and can drop traffic. This preview retains the same message size and watch limits on every route.
+
 ## Transport
 
-The phone and PC make outbound HTTPS and WebSocket connections to [ntfy.sh](https://docs.ntfy.sh/publish/). HKDF derives separate topic names and directional AES-GCM keys from a random 128-bit secret. Each compressed packet has a fresh nonce and a 90-second freshness window. The host claims submission IDs on disk before sending to Codex. Topics are public. The relay sees network addresses, topic identifiers, timing and sizes. The client requests disabled message caching and Firebase forwarding. This is a prototype without independent security review. No Codex credentials are sent to the phone.
+By default the phone and PC make outbound HTTPS and WebSocket connections to [ntfy.sh](https://docs.ntfy.sh/publish/). HKDF derives separate topic names and directional AES-GCM keys from a random 128-bit secret. Each compressed packet has a fresh nonce and a 90-second freshness window. The host claims submission IDs on disk before sending to Codex. Topics are public. The relay sees network addresses, topic identifiers, timing and sizes. The client requests disabled message caching and Firebase forwarding. This is a prototype without independent security review. No Codex credentials are sent to the phone.
+
+The [ntfy.sh free service](https://docs.ntfy.sh/publish/#limitations) allows 250 published messages per day, usually counted against the publisher’s network address. Both phone requests and PC responses count on their respective networks. Checks with unchanged results stay local. A chat changing every six seconds for five minutes could consume about 50 PC updates. A rate limit may block delivery while Desktop continues. The phone reports HTTP 429 on its own main requests and the PC logs rate limiting on its side.
 
 ## Reproduce
 
-Run `npm test` and see the [lab guide](lab.md) for Desktop tests. For the Android build run `build.ps1` with JDK 21, API 36 and Build Tools 36.0.0. Keep the local preview signing key for updates. The verified APK appears under `.lab-tmp/apk`. Run `node ui-check.mjs <absolute-path-to-msedge.exe>` for isolated browser checks. The browser test uses a mock Android interface and local transport.
+Run `npm ci --ignore-scripts` and `npm test` and see the [lab guide](lab.md) for Desktop tests. For the Android build run `build.ps1` with JDK 21, API 36 and Build Tools 36.0.0. Keep the local preview signing key for updates. The verified APK appears under `.lab-tmp/apk`. Run `node ui-check.mjs <absolute-path-to-msedge.exe>` for isolated browser checks. The browser test uses a mock Android interface and local transport.
 
-Only with authorization, `node host.mjs <absolute-path-to-codex.exe> --probe` reads the earlier dedicated signed-in check. With the pinned ws dependency installed, `node relay-check.mjs <absolute-path-to-codex.exe> --signed-in-relay-test` uses temporary keys, a real signed-in turn and the public relay. It verifies the returned answer and replays the encrypted request to check for duplication. The real relay test and browser checks passed separately on 17 December 2026. Pairing and reading saved chats were separately verified on an Android phone. The 0.4 controls still need device testing.
+Only with authorization, `node host.mjs <absolute-path-to-codex.exe> --probe` reads the earlier dedicated signed-in check. With the pinned ws dependency installed, `node relay-check.mjs <absolute-path-to-codex.exe> --signed-in-relay-test` uses temporary keys, a real signed-in turn and the public relay. It verifies the returned answer and replays the encrypted request to check for duplication. The real relay test and browser checks passed separately on 17 December 2026. Pairing and reading saved chats were separately verified on an Android phone. Model and thinking controls, private routes and failover still need device testing.
 
 
 ## License and source
