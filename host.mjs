@@ -66,7 +66,8 @@ async function run() {
     if (
       view.write ||
       !view.messages.some(
-        ([role, s]) => role === "codex" && s.trim() === "TTConfirmed",
+        ([role, s]) =>
+          ["codex", "final"].includes(role) && s.trim() === "TTConfirmed",
       )
     )
       throw Error("Read check failed");
@@ -117,11 +118,11 @@ async function run() {
     if (!q || typeof q.request !== "string" || seen.has(q.request)) return;
     for (const [key, until] of seen) if (until < Date.now()) seen.delete(key);
     seen.set(q.request, Date.now() + 200000);
-    watch = null;
+    if (q.action !== "older") watch = null;
     try {
       const result = await app.handle(q);
       await publish(q.request, result);
-      if (result.id && !result.offset) {
+      if (result.id && !result.offset && !result.older) {
         watch = {
           id: result.id,
           request: q.request,

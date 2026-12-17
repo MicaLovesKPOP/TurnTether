@@ -2,7 +2,7 @@
 
 TurnTether is a [Mica Labs](https://github.com/MicaLovesKPOP) project for people who want to follow a running Codex conversation from their phone. Steer when the agent needs a correction now, or queue the next request while it finishes.
 
-**Private Android preview · 0.1** — Read saved Desktop conversations from your phone or start a separate signed-in text chat with steering and queueing. Existing Desktop chats remain view only. The encrypted relay passed a real model test. The APK still needs a physical phone test.
+**Private Android preview · 0.2** — Read saved Desktop conversations from your phone or start a separate signed-in text chat with steering and queueing. Existing Desktop chats remain view only. The encrypted relay passed a real model test. The first phone build opened Desktop conversations. Cached history and reconnection still need physical testing.
 
 **[Pair your phone](android.md)** · [Inspect Desktop tests](lab.md#signed-in-lifecycle)
 

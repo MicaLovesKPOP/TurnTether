@@ -45,14 +45,26 @@ function uncertain() {
   pending = false;
   enable(false);
 }
+let readRetries = 0;
+function readFailure() {
+  waiting = false;
+  if (channel && !pending && !document.hidden && readRetries++ === 0) connect();
+  else show("No reply · check the PC host and refresh");
+}
 async function call(action, args = {}) {
   if (pending) return;
-  if (ws?.readyState !== 1) {
-    show("Offline · reconnecting");
+  if (!online || ws?.readyState !== 1) {
+    if (!["view", "list"].includes(action)) {
+      remember();
+      show("Offline · draft kept. Send when connected.");
+      return;
+    }
+    show("Offline · will load when connected");
     return;
   }
   const write = !["list", "view"].includes(action);
   pending = write;
+  waiting = true;
   request = crypto.randomUUID();
   sequence = -1;
   clearTimeout(timeout);
@@ -61,13 +73,13 @@ async function call(action, args = {}) {
     remember();
     enable(false);
   }
-  show(write ? "Sending…" : "Loading…");
+  show(write ? "Sending…" : cache.size ? "Cached · updating…" : "Loading…");
   try {
     const packet = await channel.seal({ action, request, ...args });
     if (request !== token) return;
     timeout = setTimeout(() => {
       if (write) uncertain();
-      else show("No reply. Check the PC host and refresh.");
+      else readFailure();
     }, 20000);
     Android.publish(channel.send, packet, token);
   } catch {
@@ -81,28 +93,197 @@ window.deliveryFailed = (id) => {
   if (id === request) {
     clearTimeout(timeout);
     if (pending) uncertain();
-    else show("Relay unavailable. Tap Refresh.");
+    else readFailure();
   }
 };
+const cache = new Map();
+let pages = [],
+  online = false,
+  olderToken,
+  olderTimer,
+  saveTimer,
+  queuedOlder = false,
+  lastFrame = 0,
+  dirty = false,
+  waiting = false;
+function persist() {
+  clearTimeout(saveTimer);
+  const key = channel;
+  if (!key || !Android.cache) return;
+  saveTimer = setTimeout(async () => {
+    try {
+      let total = 0,
+        items = [];
+      for (const [k, v] of [...cache].reverse()) {
+        const trimmed = Array.isArray(v) ? v.slice(0, 40) : v;
+        const size = JSON.stringify(trimmed).length;
+        if (total + size > 350000) continue;
+        total += size;
+        items.push([k, trimmed]);
+      }
+      const data = await key.pack({
+        items: items.reverse(),
+        id: current?.id || null,
+        query,
+      });
+      if (key === channel) Android.cache(data);
+    } catch {}
+  }, 200);
+}
+function save(k, v) {
+  cache.delete(k);
+  cache.set(k, v);
+  if (cache.size > 25) cache.delete(cache.keys().next().value);
+  persist();
+}
+function cancelRead() {
+  clearTimeout(timeout);
+  clearTimeout(olderTimer);
+  olderToken = null;
+  queuedOlder = false;
+  request = null;
+  dirty = false;
+  waiting = false;
+}
 function list() {
   if (pending) return;
   remember();
+  cancelRead();
   current = null;
-  clear();
-  call("list", { search: query });
+  pages = [];
+  const saved = cache.get("list:" + query);
+  if (saved) render(saved, true);
+  else if (!nav.querySelector("input")) render({ threads: [] }, true);
+  persist();
+  refresh();
 }
-function open(id, offset = 0) {
+function open(id, title) {
   if (pending) return;
   remember();
-  current = { id, offset };
+  cancelRead();
+  current = { id, title };
+  pages = cache.get(id) || [];
   clear();
   button(nav, "‹ Chats", list);
-  call("view", { id, offset });
+  element(nav, "div", title || "Conversation", "title");
+  if (pages.length) {
+    current = { ...pages[0], write: false };
+    draw("open");
+  } else element(main, "p", "Waiting for this conversation…");
+  persist();
+  refresh();
 }
 function refresh() {
-  if (pending) return;
-  if (current?.id) open(current.id, current.offset);
-  else list();
+  if (pending || (current && !current.id)) return;
+  if (current?.id) call("view", { id: current.id });
+  else call("list", { search: query });
+}
+function more() {
+  const p = pages.at(-1);
+  return (
+    p?.more ??
+    (p && !p.revision && p.offset + 1 < p.pages
+      ? { offset: p.offset + 1 }
+      : null)
+  );
+}
+async function older() {
+  const step = more();
+  if (!step || olderToken || pending || !current?.id) return;
+  if (!online || ws?.readyState !== 1) {
+    queuedOlder = true;
+    show("Offline · earlier messages queued");
+    return;
+  }
+  const token = (olderToken = crypto.randomUUID());
+  const fail = () => {
+    if (token === olderToken) {
+      olderToken = null;
+      show("Couldn’t load earlier messages. Tap Earlier to retry.");
+    }
+  };
+  olderTimer = setTimeout(fail, 20000);
+  try {
+    const packet = await channel.seal({
+      action: pages[0].revision ? "older" : "view",
+      request: token,
+      id: current.id,
+      ...step,
+    });
+    if (token === olderToken) Android.publish(channel.send, packet, token);
+  } catch {
+    fail();
+  }
+}
+main.addEventListener("scroll", () => {
+  if (
+    current?.id &&
+    main.scrollTop < 100 &&
+    main.scrollHeight > main.clientHeight &&
+    main.scrollTop < (main.scrollHeight - main.clientHeight) / 2
+  )
+    older();
+});
+function draw(mode) {
+  const oldHeight = main.scrollHeight,
+    scroll = main.scrollTop;
+  const tail = oldHeight - main.clientHeight - scroll < 90;
+  nav.replaceChildren();
+  button(nav, "‹ Chats", list);
+  if (more()) button(nav, "Earlier", older);
+  if (dirty)
+    button(nav, "Latest", () => {
+      dirty = false;
+      main.scrollTop = main.scrollHeight;
+      refresh();
+    });
+  element(nav, "div", current.title || "Conversation", "title");
+  main.replaceChildren();
+  const rows = joinParts([...pages].reverse().flatMap((p) => p.messages));
+  for (const [role, text] of rows) {
+    const el = element(main, "article", "", role);
+    element(
+      el,
+      "small",
+      {
+        you: "You",
+        queued: "Queued",
+        progress: "Progress",
+        partial: "Partial answer",
+        final: "Final answer",
+      }[role] || "Codex",
+    );
+    if (role === "you" || role === "queued")
+      el.append(document.createTextNode(text));
+    else markdown(el, text);
+  }
+  if (!rows.length) element(main, "p", "Waiting for saved messages…");
+  if (
+    current.write &&
+    ["completed", "inProgress"].includes(current.status) &&
+    !pending
+  )
+    composer(current);
+  else {
+    remember();
+    foot.replaceChildren();
+  }
+  main.scrollTop =
+    mode === "older"
+      ? Math.max(0, scroll + main.scrollHeight - oldHeight)
+      : mode === "open" || tail
+        ? main.scrollHeight
+        : scroll;
+}
+function state() {
+  show(
+    (current.write ? "TurnTether" : "Desktop · view only") +
+      " · " +
+      current.status +
+      (current.revision
+        ? " · watching"
+        : " · restart PC host for full history"),
+  );
 }
 function composer(v) {
   const busy = v.status === "inProgress";
@@ -129,7 +310,8 @@ function composer(v) {
 }
 function newChat() {
   if (pending) return;
-  request = null;
+  cancelRead();
+  pages = [];
   clear();
   current = {};
   button(nav, "‹ Chats", list);
@@ -204,7 +386,7 @@ function markdown(parent, text) {
   }
 }
 
-function render(v) {
+function render(v, cached = false) {
   clearTimeout(timeout);
   if (v.error) {
     pending = false;
@@ -216,7 +398,7 @@ function render(v) {
   if (v.accepted) {
     pending = false;
     drafts.delete(current?.id || "new");
-    current = { id: v.id };
+    current = { id: v.id, title: current?.title };
     foot.replaceChildren();
     nav.replaceChildren();
     button(nav, "‹ Chats", list);
@@ -224,6 +406,10 @@ function render(v) {
     return;
   }
   if (v.threads) {
+    if (!cached) save("list:" + query, v);
+    const prior = nav.querySelector("input");
+    if (prior && prior === document.activeElement && prior.value !== query)
+      return;
     clear();
     show("Connected · recent conversations");
     const search = element(nav, "input");
@@ -243,7 +429,7 @@ function render(v) {
     button(nav, "+ New", newChat, true);
     if (!v.threads.length) element(main, "p", "No conversations found.");
     for (const t of v.threads) {
-      const row = button(main, t.title, () => open(t.id));
+      const row = button(main, t.title, () => open(t.id, t.title));
       row.className = "row";
       element(
         row,
@@ -253,63 +439,85 @@ function render(v) {
     }
     return;
   }
-  const tail = main.scrollHeight - main.clientHeight - main.scrollTop < 100,
-    scroll = main.scrollTop;
-  current = v;
-  main.replaceChildren();
-  nav.replaceChildren();
-  button(nav, "‹ Chats", list);
-  if (v.offset + 1 < v.pages)
-    button(nav, "Older", () => open(v.id, v.offset + 1));
-  if (v.offset) button(nav, "Newer", () => open(v.id, v.offset - 1));
-  show(
-    (v.write ? "TurnTether" : "Desktop · view only") +
-      " · " +
-      v.status +
-      (v.offset ? " · saved page" : " · watching"),
-  );
-  for (const [role, text] of joinParts(v.messages)) {
-    const el = element(main, "article", "", role);
-    element(
-      el,
-      "small",
-      role === "you" ? "You" : role === "queued" ? "Queued" : "Codex",
-    );
-    if (role === "codex") markdown(el, text);
-    else el.append(document.createTextNode(text));
-  }
-  if (!v.messages.length) element(main, "p", "Waiting for saved messages…");
+  if (v.id !== current?.id) return;
   if (
-    v.write &&
-    !v.offset &&
-    ["completed", "inProgress"].includes(v.status) &&
-    !pending
-  )
-    composer(v);
-  else {
-    remember();
-    foot.replaceChildren();
+    pages.length &&
+    pages[0].revision !== v.revision &&
+    main.scrollHeight - main.clientHeight - main.scrollTop > 120
+  ) {
+    dirty = true;
+    draw("stay");
+    show("New messages · tap Latest");
+    return;
   }
-  main.scrollTop = tail ? main.scrollHeight : scroll;
+  if (!v.revision || pages[0]?.revision !== v.revision) {
+    pages = [];
+    clearTimeout(olderTimer);
+    olderToken = null;
+  }
+  v.title = v.title || current.title;
+  current = v;
+  pages[0] = v;
+  save(v.id, pages);
+  draw("update");
+  state();
+  if (!v.messages.length && more()) older();
+  if (queuedOlder) {
+    queuedOlder = false;
+    older();
+  }
 }
 function connect() {
+  if (!channel) return;
+  clearTimeout(retry);
+  if (olderToken) {
+    olderToken = null;
+    queuedOlder = true;
+  }
+  const old = ws;
+  online = false;
+  lastFrame = Date.now();
   const sock = (ws = new WebSocket("wss://ntfy.sh/" + channel.receive + "/ws"));
-  show("Connecting…");
+  old?.close();
+  show(cache.size ? "Cached · reconnecting…" : "Connecting…");
   sock.onmessage = async (e) => {
     if (ws !== sock) return;
+    lastFrame = Date.now();
     try {
       const event = JSON.parse(e.data);
       if (event.event === "open") {
-        if (!pending) refresh();
+        online = true;
+        if (!pending) {
+          if (current && !current.id) show("New chat · ready");
+          else refresh();
+        }
         return;
       }
       if (event.event !== "message") return;
       const v = await channel.open(event.message);
+      if (sock !== ws) return;
+      if (olderToken && v.request === olderToken) {
+        clearTimeout(olderTimer);
+        olderToken = null;
+        if (v.error || v.id !== current?.id) {
+          show(v.error || "Refresh history");
+          return;
+        }
+        pages.push(v);
+        save(v.id, pages);
+        draw("older");
+        state();
+        if (!v.messages.length && more()) older();
+        return;
+      }
       if (v.request !== request || v.sequence <= sequence) return;
       sequence = v.sequence;
+      waiting = false;
+      readRetries = 0;
       if (pending && v.id && !v.error && !v.accepted) {
         pending = false;
         drafts.delete(current?.id || "new");
+        current = { id: v.id };
         foot.replaceChildren();
       }
       render(v);
@@ -317,9 +525,14 @@ function connect() {
   };
   sock.onclose = () => {
     if (sock !== ws) return;
+    online = false;
+    if (olderToken) {
+      queuedOlder = true;
+      olderToken = null;
+    }
     if (pending) uncertain();
-    else show("Disconnected · retrying…");
-    retry = setTimeout(connect, 5000);
+    else show("Offline · showing saved content");
+    retry = setTimeout(connect, 4000);
   };
 }
 function pair() {
@@ -368,6 +581,10 @@ $("#reset").onclick = () => {
   pending = false;
   query = "";
   drafts.clear();
+  cache.clear();
+  cancelRead();
+  online = false;
+  clearTimeout(saveTimer);
   pair();
 };
 window.goBack = () => {
@@ -377,16 +594,18 @@ window.goBack = () => {
   }
   return false;
 };
-document.addEventListener("visibilitychange", () => {
-  if (
-    !document.hidden &&
-    channel &&
-    !pending &&
-    Date.now() - last > 15000 &&
-    ws?.readyState === 1
-  )
-    refresh();
-});
+function resume() {
+  if (document.hidden || !channel || pending) return;
+  if (!online || ws?.readyState !== 1 || Date.now() - lastFrame > 45000)
+    connect();
+  else if (Date.now() - last > 15000 && !waiting) refresh();
+}
+document.addEventListener("visibilitychange", resume);
+window.addEventListener("online", resume);
+setInterval(() => {
+  if (!document.hidden && channel && !pending && Date.now() - lastFrame > 85000)
+    connect();
+}, 10000);
 setInterval(() => {
   if (
     current?.id &&
@@ -399,5 +618,12 @@ setInterval(() => {
 const initial = Android.load();
 if (initial) {
   channel = await wire(initial, 0);
+  try {
+    const saved = await channel.unpack(Android.cached());
+    for (const [k, v] of saved.items) cache.set(k, v);
+    query = saved.query || "";
+    if (saved.id && cache.has(saved.id)) open(saved.id);
+    else list();
+  } catch {}
   connect();
 } else pair();

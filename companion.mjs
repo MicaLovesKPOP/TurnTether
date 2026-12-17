@@ -6,7 +6,7 @@ const check = (ok, message) => {
   if (!ok) throw new ClientError(message);
 };
 export class ClientError extends Error {}
-const title = (t) => (t.name || t.preview || "Untitled").slice(0, 80);
+const title = (t) => t.name || (t.preview || "Untitled").slice(0, 80);
 const safe = {
   approvalPolicy: "never",
   sandbox: "read-only",
@@ -36,6 +36,7 @@ export function companion(host, dir) {
       partial.delete(p.threadId);
   });
   const rpc = (m, p) => host.call(m, p);
+  const names = new Map();
   const available = async (id) => {
     check(uuid.test(id), "Invalid conversation");
     if (owned.has(id)) return;
@@ -48,6 +49,7 @@ export function companion(host, dir) {
       r.data.some((t) => t.id === id),
       "Conversation unavailable",
     );
+    names.set(id, title(r.data.find((t) => t.id === id)));
   };
   const history = async (id) => {
     const r = await rpc("thread/turns/list", {
@@ -60,9 +62,17 @@ export function companion(host, dir) {
   };
   const queue = async (id) =>
     (await rpc("thread/queue/list", { threadId: id, limit: 20 })).data;
-  async function view(id, offset = 0) {
+  async function view(id, offset = 0, cursor = null, expected = null) {
     await available(id);
-    const turns = await history(id),
+    const batch = await rpc("thread/turns/list", {
+      threadId: id,
+      limit: 12,
+      cursor,
+      sortDirection: "desc",
+      itemsView: "full",
+    });
+    check(!cursor || batch.nextCursor !== cursor, "History cursor stalled");
+    const turns = batch.data,
       latest = turns[0],
       write = owned.has(id);
     const messages = [];
@@ -77,20 +87,38 @@ export function companion(host, dir) {
               .join("\n") || "[attachment]",
           ]);
         if (i.type === "agentMessage" && i.text)
-          messages.push(["codex", i.text]);
+          messages.push([
+            i.phase === "commentary"
+              ? "progress"
+              : i.phase === "final_answer"
+                ? "final"
+                : i.phase === "partial_answer"
+                  ? "partial"
+                  : "codex",
+            i.text,
+          ]);
       }
     }
     const live = partial.get(id);
     if (
+      !cursor &&
       live &&
       live.turn === latest?.id &&
       latest.status === "inProgress" &&
       !latest.items.some((i) => i.id === live.id && i.text)
     )
       messages.push(["codex", live.text]);
-    const pending = write ? await queue(id) : [];
+    const pending = write && !cursor ? await queue(id) : [];
     for (const i of pending)
       messages.push(["queued", i.input.map((x) => x.text || "").join("\n")]);
+    const revision = createHash("sha256")
+      .update(JSON.stringify([id, turns.map((t) => t.id), messages]))
+      .digest("hex")
+      .slice(0, 24);
+    check(
+      !expected || expected === revision,
+      "History changed. Refresh first.",
+    );
     // Bound each encrypted response. Older pages count backwards from the end.
     const chunks = [];
     let size = 0,
@@ -113,6 +141,14 @@ export function companion(host, dir) {
     return {
       id,
       write,
+      title: names.get(id) || "TurnTether chat",
+      revision,
+      more:
+        offset + 1 < chunks.length
+          ? { offset: offset + 1, cursor, revision }
+          : batch.nextCursor
+            ? { offset: 0, cursor: batch.nextCursor }
+            : null,
       turn: latest?.id || null,
       status: latest?.status || "empty",
       messages: chunks[offset] || [],
@@ -132,12 +168,25 @@ export function companion(host, dir) {
         sortKey: "updated_at",
         ...(q.search ? { searchTerm: String(q.search).slice(0, 80) } : {}),
       });
+      for (const t of r.data) names.set(t.id, title(t));
       return {
         threads: r.data.map((t) => ({
           id: t.id,
           title: title(t).slice(0, 55),
           write: owned.has(t.id),
         })),
+      };
+    }
+    if (action === "older") {
+      check(
+        Number.isSafeInteger(q.offset) &&
+          q.offset >= 0 &&
+          (q.offset || typeof q.cursor === "string"),
+        "Invalid history request",
+      );
+      return {
+        ...(await view(id, q.offset, q.cursor || null, q.revision)),
+        older: true,
       };
     }
     if (action === "view")

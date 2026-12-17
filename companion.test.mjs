@@ -82,3 +82,73 @@ test("active steering pins the expected turn and queue is explicit", async (t) =
   await submit("queue", turn);
   assert.equal(calls.at(-1).method, "thread/queue/add");
 });
+test("history continues past 12 turns without splitting or repeating text", async (t) => {
+  const { api, host, id } = setup(t);
+  const original = host.call;
+  const rows = Array.from({ length: 27 }, (_, i) => ({
+    id: String(i),
+    status: "completed",
+    items: [
+      {
+        type: "userMessage",
+        content: [{ type: "text", text: "question " + i }],
+      },
+      { type: "agentMessage", phase: "commentary", text: "working" },
+      {
+        type: "agentMessage",
+        phase: "final_answer",
+        text: i === 0 ? "long".repeat(1400) : "done " + i,
+      },
+    ],
+  }));
+  host.call = async (m, p) => {
+    if (m === "thread/list") return { data: [{ id, name: "Research" }] };
+    if (m !== "thread/turns/list") return original(m, p);
+    const n = Number(p.cursor || 0);
+    return {
+      data: rows.slice(n, n + 12),
+      nextCursor: n + 12 < rows.length ? String(n + 12) : null,
+    };
+  };
+  let r = await api.view(id),
+    messages = [];
+  for (let i = 0; i < 50; i++) {
+    assert.equal(r.title, "Research");
+    messages.unshift(...r.messages);
+    if (!r.more) break;
+    r = await api.handle({
+      action: "older",
+      id,
+      request: randomUUID(),
+      ...r.more,
+    });
+  }
+  assert.equal(r.more, null);
+  assert.deepEqual(
+    messages.filter((x) => x[0] === "you").map((x) => x[1]),
+    rows.map((x) => "question " + x.id).reverse(),
+  );
+  assert.equal(messages.filter((x) => x[0] === "progress").length, 27);
+  assert.equal(
+    messages
+      .filter((x) => x[0] === "final")
+      .map((x) => x[1])
+      .join(""),
+    rows
+      .map((x) => x.items[2].text)
+      .reverse()
+      .join(""),
+  );
+});
+test("local cache restores only with the same pairing secret", async () => {
+  const secret = randomBytes(16).toString("hex");
+  const a = await wire(secret, 0),
+    b = await wire(randomBytes(16).toString("hex"), 0);
+  const snapshot = {
+    title: "private",
+    body: randomBytes(45000).toString("hex"),
+  };
+  const data = await a.pack(snapshot);
+  assert.deepEqual(await (await wire(secret, 0)).unpack(data), snapshot);
+  await assert.rejects(b.unpack(data));
+});

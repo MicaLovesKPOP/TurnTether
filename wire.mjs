@@ -45,7 +45,39 @@ export async function wire(secret, side) {
         new Blob([bytes]).stream().pipeThrough(stream),
       ).arrayBuffer(),
     );
+  const storage = await crypto.subtle.importKey(
+    "raw",
+    await derive("phone-cache-v1"),
+    "AES-GCM",
+    false,
+    ["encrypt", "decrypt"],
+  );
   return {
+    async pack(snapshot) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const data = await transform(
+        enc.encode(JSON.stringify(snapshot)),
+        new CompressionStream("gzip"),
+      );
+      const encrypted = new Uint8Array(
+        await crypto.subtle.encrypt({ name: "AES-GCM", iv }, storage, data),
+      );
+      let raw = String.fromCharCode(...iv);
+      for (let i = 0; i < encrypted.length; i += 8192)
+        raw += String.fromCharCode(...encrypted.subarray(i, i + 8192));
+      return btoa(raw);
+    },
+    async unpack(value) {
+      const raw = Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+      const bytes = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: raw.slice(0, 12) },
+        storage,
+        raw.slice(12),
+      );
+      return JSON.parse(
+        dec.decode(await transform(bytes, new DecompressionStream("gzip"))),
+      );
+    },
     send: topics[side],
     receive: topics[1 - side],
     async seal(body) {

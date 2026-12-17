@@ -9,20 +9,29 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), "turntether-edge-"));
 const link = await wire("1".repeat(32), 1);
 let sequence = 0;
 const test = `
-window.Android={load:()=>"",save:()=>{},publish:async(topic,packet,id)=>{
+window.Android={cache:data=>window.saved=data,load:()=>"",save:()=>{},publish:async(topic,packet,id)=>{
  const res=await fetch("/mock",{method:"POST",body:packet});
  if(res.status!==200)return window.deliveryFailed(id);
  window.sock.onmessage({data:JSON.stringify({event:"message",message:await res.text()})})
 }};
 window.WebSocket=class{constructor(){window.sock=this;this.readyState=1;setTimeout(()=>this.onmessage({data:JSON.stringify({event:"open"})}),10)}close(){}};
 async function run(){
- const wait=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,25))}throw Error("timeout")};
+ const wait=async fn=>{for(let i=0;i<220;i++){if(fn())return;await new Promise(r=>setTimeout(r,25))}throw Error("timeout")};
  const button=async s=>{const b=()=>Array.from(document.querySelectorAll("button")).find(e=>e.textContent.startsWith(s));await wait(b);b().click()};
  const input=()=>document.querySelector("textarea");
  await wait(()=>document.querySelector("#key"));document.querySelector("#key").value="1".repeat(32);
  await button("Pair device");await button("Old chat");await wait(()=>document.querySelector("article"));
  if(document.querySelectorAll("article").length!==3||!document.querySelector("article b")?.textContent.includes("catalogue")||!document.querySelector("article h3")||document.querySelectorAll("td").length!==2)throw Error("broken transcript");
  if(input()||document.querySelector("svg"))throw Error("bad read view");
+ await wait(()=>window.saved);
+ if(!document.querySelector(".title").textContent.includes("Full title"))throw Error("title");
+ window.sock.onclose();
+ await button("‹ Chats");await button("Old chat");
+ if(!document.querySelector("article b"))throw Error("lost cached chat");
+ await button("Earlier");
+ window.dispatchEvent(new Event("online"));
+ await wait(()=>document.querySelector("article.progress"));
+ if(!document.querySelector("article.final"))throw Error("phase");
  await button("‹ Chats");await button("+ New");input().value="test";await button("Send");
  await wait(()=>document.body.textContent.includes("Steer now"));
  input().value="next";await button("Queue next");await wait(()=>document.body.textContent.includes("Delivery unknown"));
@@ -46,9 +55,23 @@ const server = http.createServer(async (req, res) => {
     let v;
     if (q.action === "list")
       v = { threads: [{ id: "old", title: "Old chat" }] };
+    else if (q.action === "older")
+      v = {
+        id: "old",
+        older: true,
+        revision: "older",
+        messages: [
+          ["progress", "Reading"],
+          ["final", "Earlier answer"],
+        ],
+        more: null,
+      };
     else if (q.action === "view")
       v = {
         id: "old",
+        title: "Full title",
+        revision: "recent",
+        more: { cursor: "next", offset: 0 },
         status: "completed",
         messages: [
           ["you", "hello"],
