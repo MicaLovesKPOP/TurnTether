@@ -1,10 +1,10 @@
-# TurnTether for Android · 0.6.1-preview
+# TurnTether for Android · 0.6.2-preview
 
 This is an experimental preview for a single PC and phone. It needs a signed-in Codex installation on Windows, Node 24, a recent Android System WebView and at least one route to the phone. The default uses ntfy.sh. No VPN, public listening port or Play services sign-in is required.
 
 ## Try it
 
-1. Download [TurnTether.apk](https://github.com/MicaLovesKPOP/TurnTether/releases/download/v0.6.1-preview/TurnTether.apk) and install it on Android 10 or later. Use the regular app, not Pilot. Updates preserve pairing when the signing key matches. If Android rejects an update, check the signer first. On Windows, extract the [matching source](https://github.com/MicaLovesKPOP/TurnTether/archive/refs/tags/v0.6.1-preview.zip) into a private, writable folder. Install Node 24 and run `npm ci --ignore-scripts` there. For existing installs, update the original folder, keep the private state and stop the old host once it is idle.
+1. Download [TurnTether.apk](https://github.com/MicaLovesKPOP/TurnTether/releases/download/v0.6.2-preview/TurnTether.apk) and install it on Android 10 or later. Use the regular app, not Pilot. Updates preserve pairing when the signing key matches. If Android rejects an update, check the signer first. On Windows, extract the [matching source](https://github.com/MicaLovesKPOP/TurnTether/archive/refs/tags/v0.6.2-preview.zip) into a private, writable folder. Install Node 24 and run `npm ci --ignore-scripts` there. For existing installs, update the original folder, keep the private state and stop the old host once it is idle.
 2. On the PC, run **TurnTether.cmd**. Enter the displayed 32-character key in the app once. Spaces are optional. Keep the console minimized while using the app. Keep the key private.
 3. Tap a recent conversation, or type part of a title and tap **Search**. Desktop conversations show saved messages and the last reported model when available. Scroll up to fetch earlier saved text, or tap **Earlier**. The host follows Codex history cursors beyond the first 12 turns. Tool output and attachments remain outside this view. Progress, partial and final answers use Codex phase metadata when available. Desktop can still be working even if a saved turn looks complete.
 4. Choose **+ New** for a separate, signed-in, text-only conversation. It uses the PC account and may consume model allowance. Use **Steer now** for a correction or **Queue next** for a follow-up while a turn is running. Leave these conversations closed in Desktop while using the phone. Phone ownership lasts until the host exits. After restart, completed threads can be resumed again.
@@ -34,13 +34,20 @@ A message beside the composer shows sending, receipt by the PC for slower reques
 
 ## Reply in an existing chat
 
+Update both the app and phone host to 0.6.2 or later. Tap **Reply** to check the destination. The check sends only identifiers and keeps your draft on the phone. Review the chat title and permissions. You can cancel without losing the draft.
+
+- Choose **Send via Desktop** for work that needs Desktop tools or file changes.
+- **Send text only** uses the independent host. If you need file changes, cancel, open the conversation in Desktop Live, wait for it to finish loading and refresh on Android.
+
+The PC verifies the destination again on submission. If ownership changes, refresh and review the new destination. A relay outage during the initial check cannot submit the draft. After confirming, check history before retrying if the receipt is missing.
+
 **Desktop · ready** means the live engine has the idle conversation loaded. Confirming Reply sends through that engine with Desktop permissions, including access to tools. The host checks the current account, conversation, last completed turn and empty queue. A changed or disconnected session cannot silently fall back to another writer.
 
 ### Independent replies
 
 Open a completed conversation and wait for the live check. Confirm Desktop is finished before tapping **Reply**. The host checks the thread, last turn and queue before and after resuming the same ID. The normal Codex lock still applies. If Desktop holds the conversation, leave it alone until the lock clears. Do not send from two devices simultaneously. The independent host cannot reliably see every other process’s in-memory activity. Desktop may need to reopen the conversation to display new turns.
 
-Replies are text-only with a read-only sandbox and no execution environments. The model picker uses the signed-in catalog. A model change applies when sending and may persist on subsequent turns. Independently launched Desktop turns remain view only while running. Phone steering and queueing are available for work started by this host.
+Independent replies are text-only with a read-only sandbox and no execution environments. The model picker uses the signed-in catalog. A model change applies when sending and may persist on subsequent turns. Independently launched Desktop turns remain view only while running. Phone steering and queueing are available for work started by this host.
 
 ## Thinking level
 

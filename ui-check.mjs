@@ -34,7 +34,7 @@ window.WebSocket=class{
 };
 async function run(){
  const wait=async fn=>{for(let i=0;i<220;i++){if(fn())return;await new Promise(r=>setTimeout(r,25))}throw Error("timeout")};
- const button=async s=>{const b=()=>Array.from(document.querySelectorAll("button")).find(e=>e.textContent.startsWith(s));await wait(b);b().click()};
+ const button=async s=>{const b=()=>Array.from(document.querySelectorAll("button")).find(e=>e.getClientRects().length&&e.textContent.startsWith(s));await wait(b);b().click()};
  const input=()=>document.querySelector("textarea");
  await wait(()=>document.querySelector("#key"));document.querySelector("#key").value="1".repeat(32);
  await button("Pair device");await wait(()=>document.querySelector(".row"));
@@ -65,8 +65,14 @@ async function run(){
  if(!input().matches(":placeholder-shown")||input().placeholder!==hint)throw Error("restore");
  input().dispatchEvent(new InputEvent("beforeinput",{inputType:"insertText",data:" ",cancelable:true}));
  if(input().value!==hint)throw Error("mobile space");
- window.confirm=()=>true;
  await button("Reply");
+ await wait(()=>document.querySelector("#replyDialog").open);
+ if(document.querySelector("#confirmReply").textContent!=="Send via Desktop")throw Error("wrong owner");
+ await button("Cancel");
+ if(input().disabled||input().value!==hint)throw Error("lost on cancel");
+ await button("Reply");
+ await wait(()=>document.querySelector("#replyDialog").open);
+ await button("Send via Desktop");
  await wait(()=>document.querySelector("#delivery").textContent.includes("No reply sent"));
  if(input().disabled||input().value!==hint||document.querySelector("footer button").disabled)throw Error("stuck reply");
  const before=window.saved;
@@ -139,12 +145,15 @@ const server = http.createServer(async (req, res) => {
         ],
         more: null,
       };
-    else if (q.action === "reply") v={error:"No reply sent."};
+    else if(q.action==="replyCheck" && !q.text && q.turn==="old-turn")
+      v={route:"replyDesktop",target:q.id,turn:q.turn};
+    else if (q.action === "replyDesktop" && q.text==="Please continue." && q.turn==="old-turn" && q.model==="second-model" && q.effort==="low") v={error:"No reply sent."};
     else if (q.action === "view")
       v = {
         id: "old",
         title: "Full title",
         canReply: true,
+        turn:"old-turn",
         suggestion:"Please continue.",
         model: "test-model",
         choices: ["test-model", "second-model"],

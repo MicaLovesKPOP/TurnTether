@@ -237,9 +237,15 @@
   </head>
   <body>
     <header>
-      <strong>TurnTether<button id="license">License &amp; source</button></strong><button id="refresh">Refresh</button
+      <strong>TurnTether<button id="license">0.6.2 · License &amp; source</button></strong><button id="refresh">Refresh</button
       ><button id="reset">Unpair</button>
     </header>
+    <dialog id="replyDialog" aria-labelledby="replyTitle">
+      <strong id="replyTitle"></strong>
+      <p id="replyDetail"></p>
+      <button id="cancelReply">Cancel</button>
+      <button class="accent" id="confirmReply"></button>
+    </dialog>
     <dialog id="settings">
       <strong>Connection order</strong>
       <p>Try each address from top to bottom. Leave unused routes blank. Connect your own VPN first if needed.</p>

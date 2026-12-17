@@ -54,7 +54,7 @@ export function channel(app, keys) {
     }
     if (q.action !== "older") watch = null;
     try {
-      const timer=q.receipts===true && ["new","reply","send","queue","steer"].includes(q.action)
+      const timer=q.receipts===true && ["new","reply","replyDesktop","replyIndependent","send","queue","steer"].includes(q.action)
         ? setTimeout(()=>publish(q.request,{received:true},reply).catch(()=>{}),1200) : null;
       let result;
       try {result=await app.handle(q);} finally {clearTimeout(timer);}

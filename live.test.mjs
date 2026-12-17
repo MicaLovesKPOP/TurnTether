@@ -119,3 +119,40 @@ test("idle Desktop reply stays on its owner and checks state again before starti
   assert.equal(starts[0].threadId,id);
   assert(!("environments" in starts[0]));
 });
+
+test("a missing route cannot open a second writer or silently gain Desktop permissions",async()=>{
+  const id=randomUUID(),turn=randomUUID(),calls=[];
+  let state="loaded";
+  const api=combined({handle:async q=>{
+    if(q.action==="view")return {id,turn,canReply:true,status:"completed"};
+    calls.push("independent");
+    return {accepted:true};
+  }},async q=>{
+    if(state==="timeout")throw Error("timeout");
+    if(state==="offline")throw Object.assign(Error(),{code:"ENOENT"});
+    if(q.action==="status")return {connected:true,ids:[]};
+    if(q.action==="view")return state==="loaded"?{id,turn,canReply:true,desktopReply:true,status:"completed"}:{unloaded:true};
+    assert.equal(q.desktopReply,true);
+    calls.push("desktop");return {accepted:true};
+  });
+  const send=(action,extra={})=>api.handle({id,turn,action,request:randomUUID(),...extra});
+  // Old APK or stale independent view, even when the caller tries the old reply method.
+  await assert.rejects(send("reply"),/destination changed/);
+  const plan=await send("replyCheck");
+  assert.equal(plan.route,"replyDesktop");
+  await assert.rejects(send(plan.route,{turn:randomUUID()}),/changed/);
+  state="timeout";
+  await assert.rejects(send("reply"),/Cannot verify/);
+  state="unloaded";
+  await assert.rejects(send(plan.route),/destination changed/);
+  const independent=await send("replyCheck");
+  assert.equal(independent.route,"replyIndependent");
+  state="loaded";
+  await assert.rejects(send(independent.route),/destination changed/);
+  assert.deepEqual(calls,[]);
+  await send(plan.route);
+  state="offline";
+  await assert.rejects(send(plan.route),/destination changed/);
+  await send(independent.route);
+  assert.deepEqual(calls,["desktop","independent"]);
+});
