@@ -15,6 +15,24 @@ node .\lab.mjs $exe --duplicate-probe
 
 Each invocation uses a fresh temporary Codex home, an independent child server with token-authenticated loopback WebSockets, and a loopback HTTP fixture generating deterministic Responses events. Do not expose either port. The clients are separate WebSocket connections in one Node process. The model issues no tool calls. The harness cleans up its own child and temporary directory on normal completion. If interrupted, inspect the test's turntether- temporary folder. No npm dependencies.
 
+<!-- comparison:start -->
+## Comparing mobile access to Codex
+
+**Reviewed 17 December 2026.** The key question is what happens when you send instructions from your phone while Codex Desktop is already working on a turn.
+
+| Option | Phone access | What happens during active work? | Main limitation |
+| --- | --- | --- | --- |
+| **[TurnTether](#final-five-run-series)** | Simulated phone client | A second client steered the same turn and queued a follow-up. Both clients saw matching history after reconnecting. | Protocol tests only. Real Desktop and Android integration are unverified. |
+| [OpenAI Remote](https://learn.chatgpt.com/docs/remote-connections) | ChatGPT for Android or iOS | Steer active work, answer questions and approve actions on the connected host. | Requires a supported device, account pairing and an online host. |
+| [LooPilot](https://github.com/huangbwww/LooPilot) | Android APK or web app | Follow local sessions and send instructions through a separate bridge. | Desktop may miss turns started from the phone. |
+| [Codex Mobile Bridge](https://github.com/ltspace/codex-mobile-bridge) | Installable web app over Tailscale | Queue a follow-up when another client controls the conversation. | Delivery can wait until Desktop releases the conversation. |
+| [Codex Local Remote](https://github.com/wlyaaaaa/codex-local-remote) | Browser | Desktop and the phone share one Codex server through a broker. | The [Windows recovery review](https://github.com/wlyaaaaa/codex-local-remote/blob/main/docs/failure-postmortem-2026-08-03.md) reports unreliable handoffs and restarts. |
+
+**Steering** changes the current turn. **Queueing** saves a message for a later turn. The distinction matters when you need to correct a running task before it finishes.
+
+TurnTether results come from the lab below. The other rows summarize linked project documentation. They have not all undergone the same tests.
+<!-- comparison:end -->
+
 ## Final five-run series
 
 All five exited 0 with three turns and matching history. Trial 1 probed duplicate insertion and removed the extra queued record before releasing the held response. Trials 2–5 discarded the submission acknowledgement inside the client. The phone client's connection closed and a fresh client checked the pending queue before execution and the recorded clientId afterward. This simulates a dropped acknowledgement, not a radio or host failure.
