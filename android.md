@@ -1,10 +1,10 @@
-# TurnTether for Android · 0.3
+# TurnTether for Android · 0.4
 
-This is a private preview for a single PC and phone. It needs a signed-in Codex installation on Windows, Node 24, a recent Android System WebView and access to ntfy.sh. No VPN, public listening port or Play services sign-in is required.
+This is an experimental preview for a single PC and phone. It needs a signed-in Codex installation on Windows, Node 24, a recent Android System WebView and access to ntfy.sh. No VPN, public listening port or Play services sign-in is required.
 
 ## Try it
 
-1. Install TurnTether.apk from the private build on your phone.
+1. Clone the repository to a private, writable Windows folder. Install Node 24, JDK 21 and Android SDK Platform 36 with Build Tools 36.0.0. The script expects the SDK under `%LOCALAPPDATA%\Android\Sdk`. From PowerShell in the project folder run `.\build.ps1`. Copy `.lab-tmp\apk\TurnTether.apk` to an Android 10 or newer phone and install it. Keep the generated `turntether-keys` directory private for future updates. The host uses Node built-ins. The lab tests that use WebSockets additionally need `npm ci --ignore-scripts`.
 2. On the PC, run **TurnTether.cmd**. Enter the displayed 32-character key in the app once. Spaces are optional. Keep the console minimized while using the app. Keep the key private.
 3. Tap a recent conversation, or type part of a title and tap **Search**. Desktop conversations show saved messages and the last reported model when available. Scroll up to fetch earlier saved text, or tap **Earlier**. The host follows Codex history cursors beyond the first 12 turns. Tool output and attachments remain outside this view. Progress, partial and final answers use Codex phase metadata when available. Desktop can still be working even if a saved turn looks complete.
 4. Choose **+ New** for a separate, signed-in, text-only conversation. It uses the PC account and may consume model allowance. Use **Steer now** for a correction or **Queue next** for a follow-up while a turn is running. Leave these conversations closed in Desktop while using the phone. Phone ownership lasts until the host exits. After restart, completed threads can be resumed again.
@@ -17,11 +17,15 @@ Open a completed conversation and wait for the live check. Confirm Desktop is fi
 
 Replies are text-only with a read-only sandbox and no execution environments. The model picker uses the signed-in catalog. A model change applies when sending and may persist on subsequent turns. Active Desktop turns cannot be steered here. Phone steering and queueing are available for work started by this host.
 
+## Thinking level
+
+Select **Model**, then **Thinking**. Each model advertises its own options. The picker starts with the saved effort when supported, otherwise the model default. Changing models resets the effort. The host rechecks the selection before starting the turn. The history header reports saved configuration when available, not per-turn execution telemetry. Steering or queueing during an active turn does not change model settings.
+
 ## Cache and reconnect
 
 Install over the old APK and restart the PC host once when no TurnTether work is running. After restart, refresh before replying. The app keeps recent conversations and searches in an encrypted local cache. It retains up to 25 entries, 40 recent pages per conversation and a combined storage budget of 350,000 serialized characters. Older pages are fetched again as needed. Unpair clears the cache. The key stays on the same device, so keep the phone locked.
 
-When Android suspends the connection, saved messages remain visible. The current conversation, search or pending history read resumes after reconnect. Offline sends require another tap. Drafts are held in memory only. If delivery is unknown, check history before sending again.
+When Android suspends the connection, saved messages remain visible. The current conversation, search or pending history read resumes after reconnect. Offline sends require another tap. Up to 20 nonempty drafts of up to 4,500 characters are kept in the encrypted phone cache. An accepted send clears its draft. The message limit is 2,200 UTF-8 bytes. Screenshots and recordings can include chat text. If delivery is unknown, check history before sending again.
 
 ## Stop and revoke
 
@@ -35,4 +39,4 @@ The phone and PC make outbound HTTPS and WebSocket connections to [ntfy.sh](http
 
 Run `npm test` and see the [lab guide](lab.md) for Desktop tests. For the Android build run `build.ps1` with JDK 21, API 36 and Build Tools 36.0.0. Keep the local preview signing key for updates. The verified APK appears under `.lab-tmp/apk`. Run `node ui-check.mjs <absolute-path-to-msedge.exe>` for isolated browser checks. The browser test uses a mock Android interface and local transport.
 
-Only with authorization, `node host.mjs <absolute-path-to-codex.exe> --probe` reads the earlier dedicated signed-in check. With the pinned ws dependency installed, `node relay-check.mjs <absolute-path-to-codex.exe> --signed-in-relay-test` uses temporary keys, a real signed-in turn and the public relay. It verifies the returned answer and replays the encrypted request to check for duplication. The real relay test and browser checks passed separately on 17 December 2026. Physical phone validation remains pending.
+Only with authorization, `node host.mjs <absolute-path-to-codex.exe> --probe` reads the earlier dedicated signed-in check. With the pinned ws dependency installed, `node relay-check.mjs <absolute-path-to-codex.exe> --signed-in-relay-test` uses temporary keys, a real signed-in turn and the public relay. It verifies the returned answer and replays the encrypted request to check for duplication. The real relay test and browser checks passed separately on 17 December 2026. Pairing and reading saved chats were separately verified on an Android phone. The 0.4 controls still need device testing.

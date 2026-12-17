@@ -28,7 +28,15 @@ let channel,
   query = "",
   last = 0;
 const drafts = new Map();
-let choices = [];
+let choices = [],
+  levels = {},
+  primary = null,
+  saveVersion = 0;
+function pretty(s) {
+  return (
+    { xhigh: "Extra high", none: "None" }[s] || s[0].toUpperCase() + s.slice(1)
+  );
+}
 function clear() {
   main.replaceChildren();
   nav.replaceChildren();
@@ -110,6 +118,7 @@ let pages = [],
   waiting = false;
 function persist() {
   clearTimeout(saveTimer);
+  const version = ++saveVersion;
   const key = channel;
   if (!key || !Android.cache) return;
   saveTimer = setTimeout(async () => {
@@ -125,10 +134,11 @@ function persist() {
       }
       const data = await key.pack({
         items: items.reverse(),
+        drafts: [...drafts].filter(([, v]) => v && v.length <= 4500).slice(-20),
         id: current?.id || null,
         query,
       });
-      if (key === channel) Android.cache(data);
+      if (key === channel && version === saveVersion) Android.cache(data);
     } catch {}
   }, 200);
 }
@@ -261,7 +271,14 @@ function draw(mode) {
     else markdown(el, text);
   }
   if (!rows.length) element(main, "p", "Waiting for saved messages…");
-  if (current.model) element(nav, "small", "Model · " + current.model);
+  if (current.model)
+    element(
+      nav,
+      "small",
+      "Model · " +
+        current.model +
+        (current.effort ? " · " + pretty(current.effort) : ""),
+    );
   if (
     (current.write || current.canReply) &&
     ["completed", "inProgress"].includes(current.status) &&
@@ -306,13 +323,48 @@ function composer(v) {
     ? "Correct this turn or queue the next…"
     : "Message Codex…";
   input.value = drafts.get(v.id || "new") || "";
-  let picker;
+  input.oninput = () => {
+    remember();
+    persist();
+  };
+  let picker, thinking;
   if (!busy && (v.choices || choices).length) {
-    picker = element(foot, "select");
+    const options = element(foot, "div", "", "options");
+    const modelField = element(options, "label", "Model");
+    picker = element(modelField, "select");
     picker.setAttribute("aria-label", "Model for next turn");
-    element(picker, "option", v.model || "Default model").value = "";
-    for (const name of v.choices || choices)
-      if (name !== v.model) element(picker, "option", name).value = name;
+    const names = v.choices || choices,
+      initial = v.model || v.primary || primary;
+    if (!initial || !names.includes(initial))
+      element(picker, "option", initial || "Default model").value = "";
+    for (const name of names) element(picker, "option", name).value = name;
+    if (names.includes(initial)) picker.value = initial;
+    const field = element(options, "label", "Thinking");
+    thinking = element(field, "select");
+    thinking.setAttribute("aria-label", "Thinking level");
+    function populate() {
+      const spec = (v.levels || levels)[picker.value];
+      const values = spec?.supported || [];
+      thinking.replaceChildren();
+      if (!values.length) element(thinking, "option", "Default").value = "";
+      for (const value of values)
+        element(thinking, "option", pretty(value)).value = value;
+      const chosen =
+        picker.value === v.model && values.includes(v.effort)
+          ? v.effort
+          : spec?.preferred;
+      if (values.includes(chosen)) thinking.value = chosen;
+      else if (values.length) {
+        const opt = document.createElement("option");
+        opt.textContent = "Default";
+        opt.value = "";
+        thinking.prepend(opt);
+        thinking.value = "";
+      }
+      thinking.disabled = values.length < 1;
+    }
+    picker.onchange = populate;
+    populate();
   }
   function submit(action) {
     const text = input.value.trim();
@@ -331,6 +383,7 @@ function composer(v) {
       turn: current?.turn,
       text,
       model: picker?.value || undefined,
+      effort: thinking?.value || undefined,
     });
   }
   button(
@@ -431,6 +484,7 @@ function render(v, cached = false) {
   if (v.accepted) {
     pending = false;
     drafts.delete(current?.id || "new");
+    persist();
     current = { id: v.id, title: current?.title };
     foot.replaceChildren();
     nav.replaceChildren();
@@ -438,7 +492,11 @@ function render(v, cached = false) {
     show("Accepted · waiting for Codex");
     return;
   }
-  if (v.choices) choices = v.choices;
+  if (v.choices) {
+    choices = v.choices;
+    primary = v.primary;
+    levels = v.levels || {};
+  }
   if (v.threads) {
     if (!cached) save("list:" + query, v);
     const prior = nav.querySelector("input");
@@ -549,6 +607,7 @@ function connect() {
       if (pending && v.id && !v.error && !v.accepted) {
         pending = false;
         drafts.delete(current?.id || "new");
+        persist();
         current = { id: v.id };
         foot.replaceChildren();
       }
@@ -612,6 +671,9 @@ $("#reset").onclick = () => {
   current = null;
   pending = false;
   query = "";
+  choices = [];
+  levels = {};
+  primary = null;
   drafts.clear();
   cache.clear();
   cancelRead();
@@ -653,6 +715,7 @@ if (initial) {
   try {
     const saved = await channel.unpack(Android.cached());
     for (const [k, v] of saved.items) cache.set(k, v);
+    for (const [id, value] of saved.drafts || []) drafts.set(id, value);
     query = saved.query || "";
     if (saved.id && cache.has(saved.id)) open(saved.id);
     else list();

@@ -37,7 +37,10 @@ export function companion(host, dir) {
   });
   const rpc = (m, p) => host.call(m, p);
   const names = new Map(),
-    models = new Map();
+    models = new Map(),
+    efforts = new Map();
+  let levels = {},
+    primary = null;
   let choices = [],
     expires = 0;
   async function catalog(force = false) {
@@ -56,9 +59,23 @@ export function companion(host, dir) {
               .map((x) => x.model),
           ),
         ].slice(0, 16);
+        primary =
+          r.data.find((m) => m.isDefault && choices.includes(m.model))?.model ||
+          null;
+        levels = Object.fromEntries(
+          choices.map((id) => {
+            const m = r.data.find((x) => x.model === id && !x.hidden);
+            const supported = (m.supportedReasoningEfforts || [])
+              .map((x) => x.reasoningEffort)
+              .filter((x) => typeof x === "string");
+            return [id, { supported, preferred: m.defaultReasoningEffort }];
+          }),
+        );
         expires = Date.now() + 300000;
       } catch {
         choices = [];
+        levels = {};
+        primary = null;
         expires = Date.now() + 30000;
       }
     }
@@ -67,6 +84,7 @@ export function companion(host, dir) {
   function note(t) {
     if (t.name || t.preview) names.set(t.id, title(t));
     if (t.model) models.set(t.id, t.model);
+    if (t.reasoningEffort) efforts.set(t.id, t.reasoningEffort);
   }
   const idle = (t) =>
     ["idle", "notLoaded"].includes(t?.status?.type) && !t.ephemeral;
@@ -189,9 +207,10 @@ export function companion(host, dir) {
       id,
       write,
       model: models.get(id) || null,
+      effort: efforts.get(id) || null,
       canReply: !write && idle(listed) && latest?.status === "completed",
       ...(!cursor && !offset && latest?.status === "completed"
-        ? { choices: await catalog() }
+        ? { choices: await catalog(), levels, primary }
         : {}),
       title: names.get(id) || "TurnTether chat",
       revision,
@@ -223,6 +242,8 @@ export function companion(host, dir) {
       for (const t of r.data) note(t);
       return {
         choices: await catalog(),
+        levels,
+        primary,
         threads: r.data.map((t) => ({
           id: t.id,
           title: title(t).slice(0, 55),
@@ -266,6 +287,15 @@ export function companion(host, dir) {
           (await catalog(true)).includes(q.model),
         "Model unavailable. Refresh first.",
       );
+    if (q.effort !== undefined) {
+      check(
+        typeof q.model === "string" &&
+          choices.includes(q.model) &&
+          levels[q.model]?.supported.includes(q.effort) &&
+          ["reply", "new", "send"].includes(action),
+        "Unsupported thinking level. Refresh first.",
+      );
+    }
     if (action === "reply") {
       check(
         !owned.has(id) && typeof turn === "string" && idle(await available(id)),
@@ -344,9 +374,14 @@ export function companion(host, dir) {
         ...args,
         environments: [],
         ...(q.model ? { model: q.model } : {}),
+        ...(q.effort ? { effort: q.effort } : {}),
       });
       if (action === "reply") owned.add(target);
-      if (q.model) models.set(target, q.model);
+      if (q.model) {
+        models.set(target, q.model);
+        if (q.effort) efforts.set(target, q.effort);
+        else efforts.delete(target);
+      }
     }
     return { accepted: true, id: target };
   }

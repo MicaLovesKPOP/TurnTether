@@ -23,7 +23,14 @@ async function run(){
  await button("Pair device");await button("Old chat");await wait(()=>document.querySelector("article"));
  if(document.querySelectorAll("article").length!==3||!document.querySelector("article b")?.textContent.includes("catalogue")||!document.querySelector("article h3")||document.querySelectorAll("td").length!==2)throw Error("broken transcript");
  if(!input()||!document.querySelector("select")||!document.querySelector(".title").parentNode.textContent.includes("test-model")||document.querySelector("svg"))throw Error("bad read view");
- await wait(()=>window.saved);
+ const [model,thinking]=document.querySelectorAll("select");
+ if(thinking.value!=="high")throw Error("saved level");
+ model.value="second-model";model.onchange();
+ if(thinking.value!=="low"||thinking.options.length!==2)throw Error("model change");
+ const before=window.saved;
+ input().value="offline draft";input().dispatchEvent(new Event("input"));
+ await wait(()=>window.saved&&window.saved!==before);
+ if(!(await fetch("/draft",{method:"POST",body:window.saved})).ok)throw Error("draft cache");
  if(!document.querySelector(".title").textContent.includes("Full title"))throw Error("title");
  window.sock.onclose();
  document.querySelector("main").scrollTop=180;
@@ -49,6 +56,18 @@ const server = http.createServer(async (req, res) => {
     res.end();
     resolve(req.url === "/passed");
     return;
+  }
+  if (req.url === "/draft") {
+    let payload = "";
+    for await (const d of req) payload += d;
+    const snapshot = await link.unpack(payload);
+    return res
+      .writeHead(
+        snapshot.drafts.some(([id, t]) => id === "old" && t === "offline draft")
+          ? 200
+          : 400,
+      )
+      .end();
   }
   if (req.url === "/mock") {
     let body = "";
@@ -79,7 +98,15 @@ const server = http.createServer(async (req, res) => {
         title: "Full title",
         canReply: true,
         model: "test-model",
-        choices: ["second-model"],
+        choices: ["test-model", "second-model"],
+        effort: "high",
+        levels: {
+          "test-model": {
+            supported: ["medium", "high", "persistent"],
+            preferred: "medium",
+          },
+          "second-model": { supported: ["low", "medium"], preferred: "low" },
+        },
         revision: "recent",
         more: { cursor: "next", offset: 0 },
         status: "completed",
