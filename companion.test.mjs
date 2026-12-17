@@ -1,0 +1,84 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { randomUUID, randomBytes } from "node:crypto";
+import { companion } from "./companion.mjs";
+import { wire } from "./wire.mjs";
+test("authenticated, directional envelopes fit a relay message", async () => {
+  const secret = randomBytes(16).toString("hex");
+  const a = await wire(secret, 0),
+    b = await wire(secret, 1);
+  assert.equal(a.receive, b.send);
+  assert.notEqual(a.receive, a.send);
+  const msg = {
+    text: randomBytes(1650).toString("base64"),
+    request: randomUUID(),
+  };
+  const packet = await a.seal(msg);
+  assert.ok(packet.length < 4000);
+  assert.deepEqual(await b.open(packet), msg);
+  await assert.rejects(a.open(packet));
+  await assert.rejects(
+    b.open((packet[0] === "A" ? "B" : "A") + packet.slice(1)),
+  );
+});
+function setup(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "turntether-test-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const host = new EventEmitter(),
+    calls = [],
+    id = randomUUID(),
+    turn = randomUUID();
+  const latest = { id: turn, items: [], status: "inProgress" };
+  host.call = async (method, p) => {
+    calls.push({ method, p });
+    if (method === "thread/start") return { thread: { id } };
+    if (method === "thread/turns/list") return { data: [latest] };
+    if (method === "thread/queue/list") return { data: [] };
+    if (method === "thread/list") return { data: [{ id }] };
+    return {};
+  };
+  const api = companion(host, dir);
+  return { api, host, dir, id, turn, calls, latest };
+}
+test("external threads remain view only", async (t) => {
+  const { api, calls, id, turn } = setup(t);
+  assert.equal((await api.view(id)).write, false);
+  for (const action of ["send", "queue", "steer"])
+    await assert.rejects(
+      api.handle({ request: randomUUID(), id, turn, text: "test", action }),
+    );
+  assert.deepEqual(
+    calls.map((x) => x.method),
+    ["thread/list", "thread/turns/list"],
+  );
+});
+test("duplicate requests stay blocked across host sessions", async (t) => {
+  const { api, host, dir, calls } = setup(t);
+  const q = { action: "new", request: randomUUID(), text: "test" };
+  await api.handle(q);
+  await assert.rejects(api.handle(q));
+  await assert.rejects(companion(host, dir).handle(q));
+  assert.equal(calls.filter((x) => x.method === "turn/start").length, 1);
+});
+test("active steering pins the expected turn and queue is explicit", async (t) => {
+  const { api, calls, id, turn } = setup(t);
+  await api.handle({ action: "new", request: randomUUID(), text: "test" });
+  const submit = (action, target) =>
+    api.handle({
+      request: randomUUID(),
+      action,
+      id,
+      turn: target,
+      text: "next",
+    });
+  await assert.rejects(submit("steer", randomUUID()));
+  await assert.rejects(submit("send", turn));
+  await submit("steer", turn);
+  assert.equal(calls.at(-1).p.expectedTurnId, turn);
+  await submit("queue", turn);
+  assert.equal(calls.at(-1).method, "thread/queue/add");
+});

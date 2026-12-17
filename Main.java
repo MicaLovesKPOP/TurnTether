@@ -1,0 +1,80 @@
+package dev.turntether.phone;
+import android.app.Activity;
+import android.os.Bundle;
+import android.view.*;
+import android.webkit.*;
+import java.util.concurrent.*;
+import java.io.*;
+import java.net.*;
+import javax.net.ssl.HttpsURLConnection;
+
+public final class Main extends Activity {
+    private WebView page;
+    private static final String BASE="https://appassets.androidplatform.net/";
+    private final ExecutorService sender=Executors.newSingleThreadExecutor();
+    public final class Bridge {
+        @JavascriptInterface public String load(){
+            return getSharedPreferences("private",0).getString("pair","");
+        }
+        @JavascriptInterface public void save(String value){
+            if(value.isEmpty()||value.matches("[0-9a-f]{32}"))
+                getSharedPreferences("private",0).edit().putString("pair",value).apply();
+        }
+        @JavascriptInterface public void publish(String topic,String packet,String id){
+            if(!topic.matches("tt1-[0-9a-f]{40}")||!packet.matches("[A-Za-z0-9+/=]{1,4000}")||!id.matches("[0-9a-f-]{36}"))return;
+            sender.execute(()->{
+                HttpsURLConnection c=null;
+                try{
+                    c=(HttpsURLConnection)new URL("https://ntfy.sh/"+topic).openConnection();
+                    c.setInstanceFollowRedirects(false);
+                    c.setConnectTimeout(8000);
+                    c.setReadTimeout(8000);
+                    c.setRequestMethod("POST");
+                    c.setRequestProperty("Cache","no");
+                    c.setRequestProperty("Firebase","no");
+                    c.setRequestProperty("Content-Type","text/plain");
+                    c.setDoOutput(true);
+                    c.setFixedLengthStreamingMode(packet.length());
+                    try(OutputStream out=c.getOutputStream()){out.write(packet.getBytes("US-ASCII"));}
+                    if(c.getResponseCode()!=200)throw new IOException();
+                }catch(Exception e){
+                    runOnUiThread(()->{if(!isDestroyed())page.evaluateJavascript("window.deliveryFailed('"+id+"')",null);});
+                }finally{if(c!=null)c.disconnect();}
+            });
+        }
+    }
+    public void onCreate(Bundle b){
+        super.onCreate(b);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        page=new WebView(this);
+        page.setBackgroundColor(0xff000000);
+        setContentView(page);
+        if(android.os.Build.VERSION.SDK_INT>=35){
+            page.setOnApplyWindowInsetsListener((v,i)->{
+                android.graphics.Insets a=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime()|WindowInsets.Type.displayCutout());
+                v.setPadding(a.left,a.top,a.right,a.bottom);return WindowInsets.CONSUMED;
+            });
+        }
+        WebSettings s=page.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        page.setWebViewClient(new WebViewClient(){
+            public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
+            public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
+                String u=r.getUrl().toString();
+                for(String f:new String[]{"index.html","wire.mjs","phone.mjs"}){
+                    if(u.equals(BASE+f))try{
+                        return new WebResourceResponse(f.endsWith(".html")?"text/html":"text/javascript","UTF-8",getAssets().open(f));
+                    }catch(IOException ignored){}
+                }
+                return new WebResourceResponse("text/plain","UTF-8",new ByteArrayInputStream(new byte[0]));
+            }
+        });
+        page.addJavascriptInterface(new Bridge(),"Android");
+        page.loadUrl(BASE+"index.html");
+    }
+    public void onBackPressed(){page.evaluateJavascript("window.goBack && window.goBack()",v->{if(!"true".equals(v))moveTaskToBack(true);});}
+    protected void onDestroy(){sender.shutdownNow();page.destroy();super.onDestroy();}
+}
