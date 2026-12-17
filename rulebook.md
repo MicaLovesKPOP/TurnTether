@@ -11,5 +11,6 @@ The project follows the Mica Labs General Project Rulebook v1.7 (2026-12-11) and
 - A phone must join the intended thread and turn without taking ownership away from Desktop. Reject stale steering. Queue only when the user asks to wait.
 - Reconcile uncertain delivery before retrying. Check both queue and history. Treat missing data as unknown.
 - Keep routine tests isolated. Never use an existing account, production thread, live profile, shared keyboard or global configuration for a fixture. Stop only processes created by the lab. Keep credentials, session files and raw chat logs out of Git.
+- Signed-in checks require a separate explicit request. Use the bundled runtime’s existing login only for a dedicated test conversation. Keep the Desktop profile disposable. Never send credentials through the relay or resume other conversations. Stop if delivery is uncertain.
 - Run the relevant tests in the lab guide. Record versions, test inputs, observed failures and remaining gaps. Demonstrate visible, two-way synchronization and recovery on real devices before claiming mobile readiness.
 - Preserve the comparison markers and cite current upstream documentation. Update the comparison for material changes. No change to public visibility, permissions or licensing follows from a successful test.

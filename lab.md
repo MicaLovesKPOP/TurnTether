@@ -6,7 +6,7 @@ Tested 17 December 2026 on Windows, Node 24.19.0, Desktop 26.1212.5555.0 and its
 
 ## Test delivery recovery
 
-Run `node --test delivery.test.mjs` with Node 24. No account or Codex installation is needed for these unit tests. Keep `delivery.mjs` beside `lab.mjs`.
+Run `npm test` with Node 24. No account or Codex installation is needed for these unit tests. Keep `delivery.mjs` beside `lab.mjs`.
 
 ## Run the protocol lab
 
@@ -73,6 +73,36 @@ All five exited 0 with three turns and matching history. Trial 1 probed duplicat
 4. Give each user action a stable ID before transmission. Raw queue/add accepted two records with the same clientUserMessageId. The exclusive local claim file prevents a second submission from the same ledger. Reconcile queue clientUserMessageId and historical userMessage.clientId. Preserve uncertain status without resending. Recovery scans up to 100 pages of 25 entries per endpoint and stops on invalid or repeated cursors. Keep the same request body and private claim directory across retries. A recorded receipt means the user message exists, not that the work succeeded. Production still needs retention and process-crash tests.
 5. The observer retains 512 deltas in memory. Treat an epoch change or cursor gap as requiring authoritative history. Missing partial output may require waiting for item completion. Never assume a complete transcript after a gap.
 
+## Signed-in lifecycle
+
+This separate opt-in check uses the installed Codex account and real model usage. It creates a conversation called **TurnTether connection check** that may appear in your history. Keep it closed in other clients. Only run with authorization on a private machine. This is a bounded test, with no login startup registration, permanent watchdog or phone endpoint.
+
+Use the Windows prerequisites above. Keep the same private temporary directory across runs. Run each command separately and stop on failure.
+
+~~~powershell
+node .\signed.mjs $exe --check
+node .\signed.mjs $exe --prepare
+node .\signed.mjs $exe --server-check
+node .\signed.mjs $exe --lifecycle
+node .\signed.mjs $exe --desktop-check
+node .\signed.mjs $exe --window-check
+~~~
+
+- `--check` checks the ChatGPT sign-in and account-scoped listing. An empty list can be valid.
+- `--prepare` creates the dedicated thread once and requests TTConnected. The host uses private stdio and the normal bundled runtime login. The test asks for no tools and sets a read-only sandbox.
+- `--server-check` terminates the owned idle server, reconnects once, then checks a normal stdin close and fresh startup.
+- `--lifecycle` adds a disposable Desktop window. After server recovery the composer can send TurnTetherReply once. The test checks the live completion, visible TTConfirmed response and stored client receipt. Later runs with that receipt skip submission.
+- `--desktop-check` exercises the server restart with Desktop attached and sends nothing.
+- `--window-check` terminates only the new Desktop process by its original handle, starts a fresh window and checks the same replies and turn IDs without another submission.
+
+The isolated Desktop gets configuration and account requests from a separate unsigned local runtime with an unused model endpoint. Thread operations go to the signed-in runtime for the dedicated ID only. This avoids passing login tokens through the loopback adapter. The signed-in process uses normal Codex account storage. The window has its own disposable profile. Do not expose this development relay beyond loopback.
+
+Keep `turntether-signed-check` under the temporary directory private and out of Git. Its session file holds the account fingerprint, thread ID and submission keys. Losing it breaks continuity. A stale running.lock requires checking that the previous harness and children are gone before removing just the lock. Never delete a missing-receipt claim to force a retry. The check rejects an unexpected account, thread, folder, busy state, partial history, pending queue or mismatched message. It does not repair ambiguous deliveries.
+
+### Signed-in results on 17 December 2026
+
+The original attempt to drive the signed-in shell without credentials stalled at thread selection. Separating local window setup from signed-in thread operations worked. The real composer sent a follow-up after the idle host crash and both completed turns survived shutdown and restart. A separate forced Desktop exit and relaunch restored both replies with no send. The window accepted WM_CLOSE. Its background process remained alive and the private Windows job cleaned it up. The signed-in server exited normally on EOF. This does not establish graceful exit of the entire Desktop app or continuation of an interrupted model request.
+
 ## Remaining qualification
 
-Verify long histories, pending approvals, normal startup after exit, sleep, updates, abrupt disconnects, and real Android access over a private authenticated link. No production profile or remote model was used. Reopening an existing signed-in session through a shared transport remains unverified.
+Verify crashes during a real turn, long histories, pending approvals, sleep, updates and Android access over a private authenticated link. Joining an already-running everyday Desktop session remains unverified.

@@ -95,10 +95,42 @@ def run():
         api(kernel, 'ResumeThread', D, H)(probe.thread)
         close(probe.thread)
         close(probe.process)
-        end = time.monotonic() + 45
+        end = time.monotonic() + 82
         while not (root / 'stop-desktop').exists() and time.monotonic() < end:
+            if (root / 'crash-desktop').exists():
+                checked(api(kernel, 'TerminateProcess', W.BOOL, H, D)(info.process, 73))
+                if wait(info.process, 3000) != 0:
+                    raise RuntimeError('test crash failed')
+                return 73
             if wait(info.process, 150) != 258:
                 raise RuntimeError('test Desktop exited early')
+        if (root / 'stop-desktop').exists():
+            # Address only windows owned by our still-open process handle on our private desktop.
+            callback = C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+            visible = api(user, 'IsWindowVisible', W.BOOL, W.HWND)
+            owner = api(user, 'GetWindowThreadProcessId', D, W.HWND, C.POINTER(D))
+            post = api(user, 'PostMessageW', W.BOOL, W.HWND, W.UINT, W.WPARAM, W.LPARAM)
+            enum = api(user, 'EnumDesktopWindows', W.BOOL, H, callback, W.LPARAM)
+            windows = []
+
+            @callback
+            def collect(hwnd, unused):
+                pid = D()
+                if owner(hwnd, C.byref(pid)) and pid.value == info.pid and visible(hwnd):
+                    windows.append(hwnd)
+                return True
+
+            enum(desktop, collect, 0)
+            for hwnd in windows:
+                post(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+            exited = wait(info.process, 3000) == 0
+            if exited:
+                (root / 'window-exited').touch()
+            if windows:
+                windows.clear()
+                enum(desktop, collect, 0)
+                if exited or not windows:
+                    (root / 'window-closed').touch()
     finally:
         if info.process and not assigned:
             api(kernel, 'TerminateProcess', W.BOOL, H, D)(info.process, 1)
@@ -111,4 +143,4 @@ def run():
 
 
 if __name__ == '__main__':
-    run()
+    sys.exit(run())
