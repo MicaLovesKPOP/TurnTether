@@ -1,0 +1,26 @@
+# TurnTether for Android · 0.1
+
+This is a private preview for a single PC and phone. It needs a signed-in Codex installation on Windows, Node 24, a recent Android System WebView and access to ntfy.sh. No VPN, public listening port or Play services sign-in is required.
+
+## Try it
+
+1. Install TurnTether.apk from the private build on your phone.
+2. On the PC, run **TurnTether.cmd**. Enter the displayed 32-character key in the app once. Spaces are optional. Keep the console minimized while using the app. Keep the key private.
+3. Tap a recent conversation, or type part of a title and tap **Search**. Desktop conversations show saved messages only. The newest 12 turns are available in pages. Desktop can still be working even if a saved turn looks complete.
+4. Choose **+ New** for a separate, signed-in, text-only conversation. It uses the PC account and may consume model allowance. Use **Steer now** for a correction or **Queue next** for a follow-up while a turn is running. Leave these conversations closed in Desktop while using the phone. Phone ownership lasts until the host exits. After restart the old threads are view only.
+
+The host checks the open conversation every six seconds for five minutes and publishes changes. Tap **Refresh** to restart watching. Relay quotas, delayed persistence, an incorrect device clock and network filters can prevent updates. This can miss partial text. No background delivery guarantee. The app does not show tool output or support approvals. A missing reply is ambiguous. Check history before manually submitting again.
+
+## Stop and revoke
+
+Press Ctrl+C in the PC console to stop. To revoke access, stop the host and remove only `turntether-private/pair.key`, then relaunch and pair again. Unpair on the phone forgets its local key only. Keep the claim files. Do not copy the host directory, signing key or pairing data into a shared folder. The PC stores the key under the current Windows user and Android uses private app preferences with backup disabled. A compromised device or privileged app can obtain the key. Anyone with it can read saved chats and submit new prompts.
+
+## Transport
+
+The phone and PC make outbound HTTPS and WebSocket connections to [ntfy.sh](https://docs.ntfy.sh/publish/). HKDF derives separate topic names and directional AES-GCM keys from a random 128-bit secret. Each compressed packet has a fresh nonce and a 90-second freshness window. The host claims submission IDs on disk before sending to Codex. Topics are public. The relay sees network addresses, topic identifiers, timing and sizes. The client requests disabled message caching and Firebase forwarding. This is a prototype without independent security review. No Codex credentials are sent to the phone.
+
+## Reproduce
+
+Run `npm test` and see the [lab guide](lab.md) for Desktop tests. For the Android build run `build.ps1` with JDK 21, API 36 and Build Tools 36.0.0. Keep the local preview signing key for updates. The verified APK appears under `.lab-tmp/apk`. Run `node ui-check.mjs <absolute-path-to-msedge.exe>` for isolated browser checks. The browser test uses a mock Android interface and local transport.
+
+Only with authorization, `node host.mjs <absolute-path-to-codex.exe> --probe` reads the earlier dedicated signed-in check. With the pinned ws dependency installed, `node relay-check.mjs <absolute-path-to-codex.exe> --signed-in-relay-test` uses temporary keys, a real signed-in turn and the public relay. It verifies the returned answer and replays the encrypted request to check for duplication. The real relay test and browser checks passed separately on 17 December 2026. Physical phone validation remains pending.

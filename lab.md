@@ -2,7 +2,7 @@
 
 [Project home](README.md) · [Acceptance rules](rulebook.md)
 
-Tested 17 December 2026 on Windows, Node 24.19.0, Desktop 26.1212.5555.0 and its bundled Codex 0.178.0-alpha.5. This is a disposable test harness. No phone UI or permanent service is installed.
+Tested 17 December 2026 on Windows, Node 24.19.0, Desktop 26.1212.5555.0 and its bundled Codex 0.178.0-alpha.5. This guide covers the disposable desktop tests. See [the Android preview](android.md) for the separate phone app and relay.
 
 ## Test delivery recovery
 

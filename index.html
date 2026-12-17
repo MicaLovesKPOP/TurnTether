@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src wss://ntfy.sh; base-uri 'none'; form-action 'none'"
+    />
+    <title>TurnTether</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #e9efee;
+        background: #000;
+        font: 16px/1.5 system-ui;
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+        padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+        max-width: 760px;
+        margin: auto;
+      }
+      header,
+      nav,
+      footer {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 12px 0;
+        flex-wrap: wrap;
+      }
+      header {
+        border-bottom: 1px solid #252b2b;
+      }
+      strong {
+        font-size: 19px;
+        flex: 1;
+      }
+      small,
+      #status {
+        color: #9baead;
+        font-size: 13px;
+      }
+      #status {
+        padding: 7px 0;
+        overflow-wrap: anywhere;
+      }
+      button,
+      input,
+      textarea {
+        border: 0;
+        border-radius: 14px;
+        padding: 12px;
+        color: inherit;
+        background: #182020;
+        font: inherit;
+        min-height: 46px;
+        min-width: 0;
+      }
+      button {
+        font-weight: 550;
+      }
+      button:active {
+        background: #36514b;
+      }
+      button:disabled {
+        opacity: 0.5;
+      }
+      .accent {
+        color: #071914;
+        background: #85e6c6;
+      }
+      input,
+      textarea {
+        flex: 1;
+        width: 100%;
+      }
+      textarea {
+        flex-basis: 100%;
+        resize: none;
+      }
+      main {
+        flex: 1;
+        overflow: auto;
+        overflow-wrap: anywhere;
+      }
+      footer {
+        border-top: 1px solid #202626;
+        padding-bottom: 18px;
+      }
+      button.row {
+        display: block;
+        width: 100%;
+        background: #0e1212;
+        text-align: left;
+        margin-bottom: 8px;
+      }
+      small {
+        display: block;
+      }
+      article {
+        white-space: pre-wrap;
+        padding: 10px 0 16px;
+        user-select: text;
+      }
+      article.you,
+      article.queued {
+        margin: 8px 0 8px 12%;
+        background: #142923;
+        border-radius: 18px;
+        padding: 12px;
+      }
+      article.queued {
+        color: #f3d09d;
+      }
+      h2 {
+        font-size: 22px;
+        margin-bottom: 5px;
+      }
+      p {
+        color: #b4c3bf;
+      }
+      #key {
+        margin-bottom: 14px;
+      }
+      nav:empty,
+      footer:empty {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>TurnTether</strong><button id="refresh">Refresh</button
+      ><button id="reset">Unpair</button>
+    </header>
+    <div id="status" role="status"></div>
+    <nav></nav>
+    <main></main>
+    <footer></footer>
+    <script type="module" src="phone.mjs"></script>
+  </body>
+</html>

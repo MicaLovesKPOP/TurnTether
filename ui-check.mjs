@@ -1,0 +1,132 @@
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import os from "node:os";
+import { wire } from "./wire.mjs";
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "turntether-edge-"));
+const link = await wire("1".repeat(32), 1);
+let sequence = 0;
+const test = `
+window.Android={load:()=>"",save:()=>{},publish:async(topic,packet,id)=>{
+ const res=await fetch("/mock",{method:"POST",body:packet});
+ if(res.status!==200)return window.deliveryFailed(id);
+ window.sock.onmessage({data:JSON.stringify({event:"message",message:await res.text()})})
+}};
+window.WebSocket=class{constructor(){window.sock=this;this.readyState=1;setTimeout(()=>this.onmessage({data:JSON.stringify({event:"open"})}),10)}close(){}};
+async function run(){
+ const wait=async fn=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,25))}throw Error("timeout")};
+ const button=async s=>{const b=()=>Array.from(document.querySelectorAll("button")).find(e=>e.textContent.startsWith(s));await wait(b);b().click()};
+ const input=()=>document.querySelector("textarea");
+ await wait(()=>document.querySelector("#key"));document.querySelector("#key").value="1".repeat(32);
+ await button("Pair device");await button("Old chat");await wait(()=>document.querySelector("article"));
+ if(input()||document.querySelector("svg"))throw Error("bad read view");
+ await button("‹ Chats");await button("+ New");input().value="test";await button("Send");
+ await wait(()=>document.body.textContent.includes("Steer now"));
+ input().value="next";await button("Queue next");await wait(()=>document.body.textContent.includes("Delivery unknown"));
+ if(!input().disabled||document.body.scrollWidth>innerWidth)throw Error("bad send");
+ await fetch("/passed")
+}
+run().catch(()=>fetch("/failed"))
+`;
+let resolve;
+const done = new Promise((r) => (resolve = r));
+const server = http.createServer(async (req, res) => {
+  if (req.url === "/passed" || req.url === "/failed") {
+    res.end();
+    resolve(req.url === "/passed");
+    return;
+  }
+  if (req.url === "/mock") {
+    let body = "";
+    for await (const d of req) body += d;
+    const q = await link.open(body);
+    let v;
+    if (q.action === "list")
+      v = { threads: [{ id: "old", title: "Old chat" }] };
+    else if (q.action === "view")
+      v = {
+        id: "old",
+        status: "completed",
+        messages: [
+          ["you", "hello"],
+          ["codex", "<svg onload=alert(1)>"],
+        ],
+        pages: 1,
+        offset: 0,
+      };
+    else if (q.action === "new")
+      v = {
+        id: "new1",
+        turn: "one",
+        write: true,
+        status: "inProgress",
+        messages: [["you", q.text]],
+        offset: 0,
+        pages: 1,
+      };
+    else return res.writeHead(500).end();
+    return res.end(
+      await link.seal({ request: q.request, sequence: ++sequence, ...v }),
+    );
+  }
+  if (req.url === "/")
+    return res
+      .writeHead(200, { "Content-Type": "text/html" })
+      .end(
+        fs
+          .readFileSync("index.html", "utf8")
+          .replace("connect-src wss://ntfy.sh", "connect-src 'self'")
+          .replace(
+            "<script type=",
+            '<script src="/test.js"></script><script type=',
+          ),
+      );
+  if (req.url === "/test.js")
+    return res.writeHead(200, { "Content-Type": "text/javascript" }).end(test);
+  if (["/phone.mjs", "/wire.mjs"].includes(req.url))
+    return res
+      .writeHead(200, { "Content-Type": "text/javascript" })
+      .end(fs.readFileSync(req.url.slice(1)));
+  res.writeHead(404).end();
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const child = spawn(
+  process.argv[2],
+  [
+    "--headless",
+    "--disable-gpu",
+    "--disable-background-networking",
+    "--no-first-run",
+    "--disable-extensions",
+    "--proxy-server=http://127.0.0.1:1",
+    "--user-data-dir=" + dir,
+    "--window-size=360,720",
+    "http://127.0.0.1:" + server.address().port,
+  ],
+  { windowsHide: true, stdio: "ignore" },
+);
+const timeout = setTimeout(() => resolve(false), 15000);
+child.once("exit", () => resolve(false));
+const pass = await done;
+clearTimeout(timeout);
+server.closeAllConnections();
+server.close();
+if (child.exitCode === null) {
+  child.kill();
+  await once(child, "exit");
+}
+fs.rmSync(dir, {
+  recursive: true,
+  force: true,
+  maxRetries: 8,
+  retryDelay: 200,
+});
+console.log(
+  pass
+    ? "PASS browser pairing, safe history, composer, queue ACK loss"
+    : "FAILED browser test",
+);
+process.exitCode = pass ? 0 : 1;

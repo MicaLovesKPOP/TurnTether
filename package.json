@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test delivery.test.mjs recovery.test.mjs"
+    "test": "node --test delivery.test.mjs recovery.test.mjs companion.test.mjs"
   },
   "dependencies": {
     "ws": "8.23.3"
