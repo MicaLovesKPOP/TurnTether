@@ -40,3 +40,8 @@ The phone and PC make outbound HTTPS and WebSocket connections to [ntfy.sh](http
 Run `npm test` and see the [lab guide](lab.md) for Desktop tests. For the Android build run `build.ps1` with JDK 21, API 36 and Build Tools 36.0.0. Keep the local preview signing key for updates. The verified APK appears under `.lab-tmp/apk`. Run `node ui-check.mjs <absolute-path-to-msedge.exe>` for isolated browser checks. The browser test uses a mock Android interface and local transport.
 
 Only with authorization, `node host.mjs <absolute-path-to-codex.exe> --probe` reads the earlier dedicated signed-in check. With the pinned ws dependency installed, `node relay-check.mjs <absolute-path-to-codex.exe> --signed-in-relay-test` uses temporary keys, a real signed-in turn and the public relay. It verifies the returned answer and replays the encrypted request to check for duplication. The real relay test and browser checks passed separately on 17 December 2026. Pairing and reading saved chats were separately verified on an Android phone. The 0.4 controls still need device testing.
+
+
+## License and source
+
+Tap **License & source** under the app name to read the bundled AGPLv3 text offline or open the [source repository](https://github.com/MicaLovesKPOP/TurnTether). TurnTether uses AGPL-3.0-or-later. If distributing a modified version, update the source link in `Main.java` and provide the complete corresponding source for your build. Keep the license available when changing the interface.

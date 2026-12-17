@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // The qualification owns a tiny, fixed transcript. Never replay a missing receipt.
 export function receipts(state, turns) {
   const keys = state.reply ? [state.key, state.reply] : [state.key];

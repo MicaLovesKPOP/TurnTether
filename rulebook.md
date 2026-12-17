@@ -6,6 +6,10 @@
 
 The project follows the Mica Labs General Project Rulebook v1.7 (2026-12-11) and Repository Design Standard v2.0 (2026-11-29), common core and Software profile. Reconciled on 2026-12-17 for the Android preview. This file owns local acceptance rules. The [README](README.md) owns current orientation and comparison, and the [lab guide](lab.md) owns procedures and evidence. The owner maintains the portfolio standards separately. This project has no release or independent product specification yet.
 
+## License and releases
+
+The owner selected [AGPL-3.0-or-later](LICENSE) for TurnTether. Keep the “or later” option explicit in notices and package metadata. Preserve third-party licenses. For a release, verify that the source offered to users matches the distributed build, including build scripts. Keep credentials, personal transcripts and signing keys out of source bundles and release assets.
+
 ## Acceptance
 
 - A phone must join the intended thread and turn without taking ownership away from Desktop. Reject stale steering. Queue only when the user asks to wait.

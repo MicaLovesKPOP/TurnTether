@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { wire } from "./wire.mjs";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -657,6 +658,7 @@ function pair() {
     true,
   );
 }
+$("#license").onclick = () => Android.showLicense();
 $("#refresh").onclick = () => (channel ? refresh() : pair());
 $("#reset").onclick = () => {
   if (!confirm("Forget this PC on this phone?")) return;

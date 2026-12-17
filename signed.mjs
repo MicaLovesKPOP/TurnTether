@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 import { inspect } from "./recovery.mjs";
 import { EventEmitter } from "node:events";
 import { desktopProbe } from "./desktop.mjs";

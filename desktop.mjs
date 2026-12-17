@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Only run on an isolated desktop with a dedicated test conversation.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
