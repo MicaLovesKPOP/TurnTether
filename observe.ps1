@@ -12,27 +12,32 @@ $filter=New-Object Windows.Automation.PropertyCondition($a::ProcessIdProperty,$T
 $seen=@{}
 $skips=0
 $ready=[datetime]::UtcNow.AddSeconds(5)
-$until=[datetime]::UtcNow.AddSeconds(41)
+$until=[datetime]::UtcNow.AddSeconds(78)
 $invoke=[Windows.Automation.InvokePattern]::Pattern
 while ([datetime]::UtcNow -lt $until -and !(Test-Path 'stop-desktop')) {
   Start-Sleep -Milliseconds 350
   try {
     foreach($root in $a::RootElement.FindAll([Windows.Automation.TreeScope]::Children,$filter)){
       if (!$root -or $root.Current.ProcessId -ne $Target) {continue}
-      $seen['window']=$true
+      $seen['window']=$true;$seen['scans']=[int]$seen.scans+1
       $edit=$null
       $send=$null
       $items=$root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition)
       foreach($item in $items){
         $c=$item.Current
         if ($c.IsOffscreen) {continue}
+        if ($c.ControlType -eq [Windows.Automation.ControlType]::Text -and $c.Name.Trim() -cmatch '^(TTConnected|TTConfirmed)$') {$seen[$c.Name.Trim()]=$true}
+        if ($c.Name -eq 'Recents' -and [datetime]::UtcNow -gt $ready -and !$seen.recentOpened -and $c.ControlType -eq [Windows.Automation.ControlType]::Button) {
+          $recentPattern=$null
+          if ($item.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern,[ref]$recentPattern) -and $recentPattern.Current.ExpandCollapseState -eq 'Collapsed') {$recentPattern.Expand();$seen['recentOpened']=$true}
+        }
         if ($c.ControlType -eq [Windows.Automation.ControlType]::Button) {
           if ($c.Name -ceq "Skip" -and $c.IsEnabled -and $skips -lt 2 -and !$seen.invoked) {
             $skips++
             $item.GetCurrentPattern($invoke).Invoke()
             break
           }
-          if ($c.Name -match 'LAB_FIRST' -and !$seen.invoked -and [datetime]::UtcNow -gt $ready) {
+          if ($c.Name -match 'LAB_FIRST|TurnTether connection check|TTConnected' -and !$seen.invoked -and [datetime]::UtcNow -gt $ready) {
             $item.GetCurrentPattern($invoke).Invoke()
             $seen['invoked']=$true
           }
@@ -42,11 +47,11 @@ while ([datetime]::UtcNow -lt $until -and !(Test-Path 'stop-desktop')) {
           $seen['composer']=$true
           $edit=$item
         }
-        foreach ($match in [regex]::Matches($c.Name,'LAB_FIRST|LAB_STEER|LAB_NEXT|LAB_REPLY_[0-4]|LAB_MAIN_AGAIN|TurnTetherReply|Finish Windows setup')){
+        foreach ($match in [regex]::Matches($c.Name,'LAB_FIRST|LAB_STEER|LAB_NEXT|LAB_REPLY_[0-4]|LAB_MAIN_AGAIN|TurnTetherReply|Finish Windows setup|Try again|Skip')){
           $seen[$match.Value]=$true
         }
       }
-      if ($seen.LAB_REPLY_3 -and $edit -and (Test-Path 'request-send') -and !$seen.sendInvoked) {
+      if (($seen.LAB_REPLY_3 -or $seen.TTConnected) -and $edit -and (Test-Path 'request-send') -and !$seen.sendInvoked) {
         $p=$edit.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern)
         if (!$seen.filled -and !$p.Current.IsReadOnly -and !$p.Current.Value.Trim()) {
           $p.SetValue('TurnTetherReply')
@@ -58,5 +63,5 @@ while ([datetime]::UtcNow -lt $until -and !(Test-Path 'stop-desktop')) {
       }
     }
     [IO.File]::WriteAllText((Join-Path $PWD 'observed.json'),($seen|ConvertTo-Json -Compress))
-  } catch {continue}
+  } catch {$seen["scanRetry"]=$true;continue}
 }

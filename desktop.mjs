@@ -1,4 +1,4 @@
-// Only use with the lab's disposable runtime and synthetic conversation.
+// Only run on an isolated desktop with a dedicated test conversation.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,6 +16,7 @@ export async function desktopProbe({
   threadId,
   until,
   exe,
+  upstreamFactory,
 }) {
   const app = path.resolve(exe, "..", "..", "ChatGPT.exe");
   const route = "/" + randomBytes(32).toString("hex");
@@ -40,10 +41,12 @@ export async function desktopProbe({
     completed = false;
   service.on("connection", (client) => {
     const attachId = randomBytes(16).toString("hex");
-    const upstream = new WebSocket(url, {
-      headers: { Authorization: "Bearer " + token },
-      perMessageDeflate: false,
-    });
+    const upstream = upstreamFactory
+      ? upstreamFactory()
+      : new WebSocket(url, {
+          headers: { Authorization: "Bearer " + token },
+          perMessageDeflate: false,
+        });
     sockets.add(client);
     sockets.add(upstream);
     const pending = new Map(),
@@ -193,7 +196,10 @@ export async function desktopProbe({
   async function close() {
     fs.writeFileSync(path.join(root, "stop-desktop"), "");
     if (child?.pid && child.exitCode === null)
-      await Promise.race([once(child, "exit"), wait(2000)]);
+      await Promise.race([
+        once(child, "exit"),
+        wait(5200, undefined, { ref: false }),
+      ]);
     for (const s of sockets) s.terminate();
     service.close();
     try {
@@ -204,8 +210,15 @@ export async function desktopProbe({
     } catch {
       console.log("No UI evidence");
     }
-    console.log("confirmed", Array.from(confirmed).slice(-20));
-    console.log("Desktop evidence", report());
+
+    console.log(
+      "Desktop evidence",
+      report(),
+      "window closed",
+      fs.existsSync(path.join(root, "window-closed")),
+      "process exited before job cleanup",
+      fs.existsSync(path.join(root, "window-exited")),
+    );
   }
   try {
     child = spawn(
@@ -238,11 +251,27 @@ export async function desktopProbe({
       return report().initialized;
     }, 16000);
     await until(
-      () => attached && ui().invoked && confirmed.has("thread/turns/list"),
-      19500,
+      () =>
+        attached &&
+        (ui().invoked || (upstreamFactory && ui().TTConnected)) &&
+        confirmed.has("thread/turns/list"),
+      upstreamFactory ? 28000 : 19500,
     );
-    console.log("Desktop methods", Array.from(methods).slice(0, 40));
-    return { close, report, ui };
+    if (upstreamFactory && !confirmed.has("account/read"))
+      throw Error("Desktop did not check local account");
+    async function crashForTest() {
+      if (child.exitCode !== null) throw Error("no active window");
+      fs.writeFileSync(path.join(root, "crash-desktop"), "");
+      await until(() => child.exitCode !== null, 6000);
+      if (child.exitCode !== 73) throw Error("unexpected window exit");
+    }
+    return {
+      close,
+      report,
+      ui,
+      crashForTest,
+      running: () => child.exitCode === null && sockets.size > 0,
+    };
   } catch (e) {
     await close();
     throw e;
