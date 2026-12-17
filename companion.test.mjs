@@ -256,3 +256,27 @@ test("live Desktop grant is specific, steer-only and revocable", async t => {
   assert.deepEqual(calls.filter(c=>c.method==="turn/steer").map(c=>c.p.expectedTurnId),[turn]);
   assert(!calls.some(c=>c.method==="thread/resume"));
 });
+
+import { sharedSession } from "./shared.mjs";
+test("Desktop controls require a confirmed start and expire with the peer",async t=>{
+  const {host,dir,id,turn,calls}=setup(t);
+  const peer=Object.assign(new EventEmitter(),{readyState:1});
+  const shared=sharedSession(host,dir,id);
+  const track=shared.track(peer);
+  const view=()=>shared.handle({action:"view",id,request:randomUUID()});
+  const queue=()=>shared.handle({action:"queue",id,turn,text:"next",request:randomUUID()});
+  track.outgoing({method:"turn/start",id:12,params:{threadId:id}});
+  track.incoming({id:11,result:{turn:{id:turn,status:"inProgress"}}});
+  await assert.rejects(queue());
+  track.incoming({id:12,result:{turn:{id:turn,status:"inProgress"}}});
+  assert.equal((await view()).desktopQueue,true);
+  await assert.rejects(shared.handle({action:"new",id,request:randomUUID(),text:"no"}));
+  await assert.rejects(shared.handle({action:"view",id:randomUUID(),request:randomUUID()}));
+  await assert.rejects(queue(),/delivery unknown/);
+  peer.emit("close");
+  await assert.rejects(queue());
+  assert.equal((await view()).desktopSteer,undefined);
+  assert.equal(calls.filter(c=>c.method==="thread/queue/add").length,1);
+  shared.close();
+  await assert.rejects(view());
+});

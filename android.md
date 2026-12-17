@@ -87,6 +87,10 @@ Run `npm ci --ignore-scripts` and `npm test` and see the [lab guide](lab.md) for
 Only with authorization, `node host.mjs <absolute-path-to-codex.exe> --probe` reads the earlier dedicated signed-in check. With the pinned ws dependency installed, `node relay-check.mjs <absolute-path-to-codex.exe> --signed-in-relay-test` uses temporary keys, a real signed-in turn and the public relay. It verifies the returned answer and replays the encrypted request to check for duplication. The real relay test and browser checks passed separately on 17 December 2026. Pairing and reading saved chats were separately verified on an Android phone. Model and thinking controls, private routes and failover still need device testing.
 
 
+## Separate pilot app
+
+For [shared turn testing](lab.md#shared-turn-pilot), run `.\build.ps1 -Pilot` to build `.lab-tmp\pilot-apk\TurnTether.apk`. This installs as **TurnTether Pilot** with separate Android storage. Keep the existing app paired and use only the pilot app for a temporary key. Before pairing, configure the private test endpoint and deselect ntfy.sh. The pilot has no access to the regular app’s settings or cached conversations.
+
 ## License and source
 
 Tap **License & source** under the app name to read the bundled AGPLv3 text offline or open the [source repository](https://github.com/MicaLovesKPOP/TurnTether). TurnTether uses AGPL-3.0-or-later. If distributing a modified version, update the source link in `Main.java` and provide the complete corresponding source for your build. Keep the license available when changing the interface.

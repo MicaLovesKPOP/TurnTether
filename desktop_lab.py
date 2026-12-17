@@ -96,7 +96,7 @@ def run():
         api(kernel, 'ResumeThread', D, H)(probe.thread)
         close(probe.thread)
         close(probe.process)
-        end = time.monotonic() + 82
+        end = time.monotonic() + (235 if os.environ.get("TURNTETHER_PHYSICAL_LAB") == "1" else 82)
         while not (root / 'stop-desktop').exists() and time.monotonic() < end:
             if (root / 'crash-desktop').exists():
                 checked(api(kernel, 'TerminateProcess', W.BOOL, H, D)(info.process, 73))

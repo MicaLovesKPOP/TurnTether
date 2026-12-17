@@ -16,7 +16,7 @@ const safe = {
 };
 // Only a local controller subscribed to the same runtime can grant a live turn.
 // Never infer that permission from persisted history or an incoming phone request.
-export function companion(host, dir, liveTurn = () => false) {
+export function companion(host, dir, liveTurn = () => false, shared = false) {
   const owned = new Set(),
     partial = new Map();
   host.on("event", ({ method, params: p }) => {
@@ -178,7 +178,7 @@ export function companion(host, dir, liveTurn = () => false) {
       !latest.items.some((i) => i.id === live.id && i.text)
     )
       messages.push(["codex", live.text]);
-    const pending = write && !cursor ? await queue(id) : [];
+    const pending = (write || (shared && desktopSteer)) && !cursor ? await queue(id) : [];
     for (const i of pending)
       messages.push(["queued", i.input.map((x) => x.text || "").join("\n")]);
     const revision = createHash("sha256")
@@ -211,10 +211,10 @@ export function companion(host, dir, liveTurn = () => false) {
     return {
       id,
       write,
-      ...(desktopSteer ? { desktopSteer: true } : {}),
+      ...(desktopSteer ? { desktopSteer: true, desktopQueue: shared } : {}),
       model: models.get(id) || null,
       effort: efforts.get(id) || null,
-      canReply: !write && idle(listed) && latest?.status === "completed",
+      canReply: !shared && !write && idle(listed) && latest?.status === "completed",
       ...(!cursor && !offset && latest?.status === "completed"
         ? { choices: await catalog(), levels, primary }
         : {}),
@@ -310,7 +310,7 @@ export function companion(host, dir, liveTurn = () => false) {
       await assertQuiet(id, turn);
     } else if (action !== "new") {
       if (!owned.has(id)) {
-        check(action === "steer" && typeof turn === "string" && liveTurn(id, turn),
+        check((action === "steer" || (shared && action === "queue")) && typeof turn === "string" && liveTurn(id, turn),
           "Desktop conversations are view only");
         await available(id);
       }
@@ -380,7 +380,13 @@ export function companion(host, dir, liveTurn = () => false) {
       check(owned.has(target) || liveTurn(target, turn), "Desktop connection changed.");
       await rpc("turn/steer", { ...args, expectedTurnId: turn });
     }
-    else if (action === "queue") await rpc("thread/queue/add", args);
+    else if (action === "queue") {
+      const external = !owned.has(target);
+      if (external) check(shared && liveTurn(target, turn), "Desktop connection changed.");
+      const result = await rpc("thread/queue/add", args);
+      if (external) check(result?.queuedSubmission?.clientUserMessageId === request,
+        "Queue delivery unknown. Check history before retrying.");
+    }
     else {
       await rpc("turn/start", {
         ...args,
