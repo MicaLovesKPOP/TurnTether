@@ -12,6 +12,7 @@ function send(socket, packet) {
 function responder(peer) {
   const reply = body => send(peer, body);
   reply.closed = () => peer.readyState !== 1;
+  reply.link = peer;
   return reply;
 }
 function packets(socket, receive) {
