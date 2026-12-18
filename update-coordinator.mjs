@@ -76,7 +76,7 @@ export async function coordinator(dir,{pinnedPublicKey,readInstalled,channel="st
       for(const n of i.plan.components)await staged(s,m,n);
       const component=i.plan.order[0],file=await staged(s,m,component);
       const next={component,file,descriptor:m.components[component]};
-      return callback?callback(next):{...i,next};
+      return callback?callback(next,s.sequence):{...i,next};
   });
   async function finishStage(s,m,p){
       const root=folder(s);
