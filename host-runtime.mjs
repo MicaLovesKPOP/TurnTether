@@ -99,7 +99,8 @@ async function run() {
        fs.existsSync(path.join(dir,"disable-watch")))return false;
     try{
       const t=JSON.parse(fs.readFileSync(ticket,"utf8"));
-      return t.pid===process.pid&&t.until>Date.now()&&t.until-Date.now()<=600000&&
+      const journal=JSON.parse(fs.readFileSync(path.join(dir,"updates","journal.json"),"utf8"));
+      return journal.phase==="ready"&&journal.sequence===t.sequence&&t.pid===process.pid&&t.until>Date.now()&&t.until-Date.now()<=600000&&
         fs.readFileSync(path.join(dir,"automatic.enabled"),"utf8")==="enabled";
     }catch{return false;}
   }
