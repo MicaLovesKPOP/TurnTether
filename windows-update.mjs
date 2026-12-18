@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import fs from "node:fs/promises";
+import path from "node:path";
+import {createHash,randomUUID} from "node:crypto";
+import {execFileSync} from "node:child_process";
+import {pathToFileURL} from "node:url";
+import {verifyManifest} from "./release-security.mjs";
+const modules=["host-runtime","runtime","wire","host-quota","quota","channel","companion","sync","live-link","links","update-peer"];
+const baseline={version:"0.6.3",build:1,protocols:[1]};
+const hash=b=>createHash("sha256").update(b).digest("hex");
+async function optional(file){
+  try{return await fs.readFile(file,"utf8");}catch(e){if(e.code==="ENOENT")return null;throw e;}
+}
+export async function packHost(root){
+  const files={};
+  for(const name of modules)files[name]=await fs.readFile(path.join(root,name+".mjs"),"utf8");
+  return Buffer.from(JSON.stringify({format:1,files}));
+}
+export async function atomicJSON(file,value){
+  const tmp=file+"."+randomUUID();
+  const fd=await fs.open(tmp,"wx",0o600);
+  try{await fd.writeFile(JSON.stringify(value));await fd.sync();}finally{await fd.close();}
+  await fs.rename(tmp,file);
+}
+export function windowsHost(dir,key){
+  const pointer=path.join(dir,"host-selection.json");
+  const selections=async()=>JSON.parse((await optional(pointer))??'{"active":null,"previous":null}');
+  async function resolve(ref){
+    if(ref===null)return {identity:baseline,entry:new URL("./host-runtime.mjs",import.meta.url)};
+    if(!/^[a-f0-9-]{36}$/.test(ref))throw Error("Invalid host selector");
+    const root=path.join(dir,"host-"+ref);
+    const m=verifyManifest(await fs.readFile(path.join(root,"manifest.json")),await fs.readFile(path.join(root,"manifest.sig")),key);
+    const d=m.components.windows,bytes=await packHost(root);
+    if(bytes.length!==d.bytes||hash(bytes)!==d.sha256)throw Error("Installed host integrity failure");
+    return {identity:d,entry:pathToFileURL(path.join(root,"host-runtime.mjs"))};
+  }
+  async function idle(){
+    for(const n of ["host","watch","desktop"]){
+      if(await optional(path.join(dir,n+".lock"))!==null)return false;
+    }
+    return true;
+  }
+  async function select(active,previous){
+    await resolve(active);
+    if(!await idle())throw Error("Host, supervisor or desktop lock present");
+    await atomicJSON(pointer,{active,previous});
+  }
+  return {
+    active:async()=>resolve((await selections()).active),
+    canApply:async n=>n==="windows"&&await idle(),
+    async apply(n,file,d){
+      if(n!=="windows"||!await idle())throw Error("Windows activation blocked");
+      const source=path.dirname(file);
+      const bytes=await fs.readFile(file);
+      if(bytes.length!==d.bytes||bytes.length>8*1024*1024||hash(bytes)!==d.sha256)throw Error("Invalid host bundle");
+      const data=JSON.parse(bytes);
+      if(data.format!==1||!data.files||Object.keys(data.files).length!==modules.length)throw Error("Unsupported host bundle");
+      const ref=randomUUID(),root=path.join(dir,"host-"+ref);
+      await fs.mkdir(root,{mode:0o700});
+      try{
+        for(const name of modules){
+          const body=data.files[name];
+          if(typeof body!=="string")throw Error("Missing host module");
+          const target=path.join(root,name+".mjs");
+          await fs.writeFile(target,body,{flag:"wx",mode:0o600});
+          execFileSync(process.execPath,["--check",target],{windowsHide:true,timeout:10000});
+        }
+        for(const name of ["manifest.json","manifest.sig"])await fs.copyFile(path.join(source,name),path.join(root,name));
+        const candidate=await resolve(ref);
+        if(candidate.identity.sha256!==d.sha256||candidate.identity.build!==d.build)throw Error("Unexpected Windows identity");
+        await select(ref,(await selections()).active);
+      }catch(e){await fs.rm(root,{recursive:true,force:true});throw e;}
+    },
+    async rollback(){
+      const s=await selections();
+      if(!s.active)throw Error("No earlier host");
+      await select(s.previous,null);
+    },
+    async previous(){const s=await selections();if(!s.active)throw Error("No earlier host");return (await resolve(s.previous)).identity;}
+  };
+}
+if(process.argv[1]&&pathToFileURL(path.resolve(process.argv[1])).href===import.meta.url){
+  if(process.argv[2]!=="pack"||!process.argv[3])throw Error("Use pack OUTPUT");
+  await fs.writeFile(process.argv[3],await packHost(import.meta.dirname),{flag:"wx"});
+}
