@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { routes, privateSocket } from "./routes.mjs";
+import { quota, PUBLIC_BUDGET } from "./quota.mjs";
 import { wire } from "./wire.mjs";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -105,10 +106,16 @@ function uncertain() {
 }
 let config = JSON.parse(Android.routes?.() || "{}");
 let candidates = routes(config), selected = 0, detach;
-function transmit(packet, token) {
+const publicBudget=quota({limit:PUBLIC_BUDGET.phone,reserve:20,
+  read:()=>Android.loadQuota?.() ?? null,
+  write:data=>Android.saveQuota?.(data) ?? false});
+function transmit(packet, token, critical=false) {
   if (!online || ws?.readyState !== 1) return window.deliveryFailed(token);
   if (candidates[selected].url) ws.send(packet);
-  else Android.publish(channel.send, packet, token);
+  else {
+    if (!publicBudget.take(critical)) return window.deliveryFailed(token, 429);
+    Android.publish(channel.send, packet, token);
+  }
 }
 for (const up of document.querySelectorAll("#privateRoutes button")) {
   up.onclick = () => {
@@ -178,7 +185,7 @@ async function call(action, args = {}) {
       if (write) uncertain();
       else readFailure();
     }, 20000);
-    transmit(packet, token);
+    transmit(packet, token, write);
   } catch {
     clearTimeout(timeout);
     pending = false;
@@ -186,10 +193,16 @@ async function call(action, args = {}) {
     receipt("Could not send. Try a shorter message.",true);
   }
 }
-window.deliveryFailed = (id, statusCode) => {
+window.deliveryFailed = (id, statusCode, retryAfter) => {
+  if (statusCode === 429 && retryAfter !== undefined) publicBudget.coolDown(retryAfter);
+  if (statusCode === 429 && id === olderToken) {
+    clearTimeout(olderTimer);olderToken=null;
+    show("Public relay paused · Earlier messages remain cached");return;
+  }
   if (id === request) {
     clearTimeout(timeout);
     if (pending) uncertain();
+    else if(statusCode===429) waiting=false;
     else readFailure();
     if (statusCode === 429) show("ntfy rate limit reached. Try a private route or wait before refreshing.");
   }
