@@ -169,4 +169,4 @@ These checks cover the packaged interface and signed-in routing. Android WebView
 
 ## TT-DIST-01 / TT-NET-01 source qualification
 
-Run `node --test quota.test.mjs release-contract.test.mjs` for the deterministic public-quota and update-ordering fixtures. These tests use no public relay, updater downloads, account or Desktop instance. See [distribution plan](distribution.md) for what remains unqualified.
+Run `node --test quota.test.mjs release-contract.test.mjs release-security.test.mjs` for the deterministic public-quota and update-ordering fixtures. These tests use no public relay, updater downloads, account or Desktop instance. See [distribution plan](distribution.md) for what remains unqualified.
