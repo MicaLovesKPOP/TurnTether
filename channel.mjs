@@ -3,7 +3,7 @@ import { ClientError } from "./companion.mjs";
 import { LEASE_MS, deltaBetween } from "./sync.mjs";
 
 // One serialized dispatcher for all routes. A response stays on its original link.
-export function channel(app, keys, {budget, fetcher=fetch, clock=Date.now, tickMs=6000} = {}) {
+export function channel(app, keys, {budget, updates, fetcher=fetch, clock=Date.now, tickMs=6000} = {}) {
   let watch,
     serial = Promise.resolve(),
     sequence = 0;
@@ -77,7 +77,9 @@ export function channel(app, keys, {budget, fetcher=fetch, clock=Date.now, tickM
         const renewed=!!(watch?.leased && q.renew===watch.request &&
           clock()<=watch.until && (watch.reply.link??watch.reply)===(reply.link??reply));
         if(renewed)watch.until=clock()+LEASE_MS;
-        await publish(q.request,{pong:true,leaseVersion:1,renewed},reply);
+        let upgrade;
+        try{if(q.phone&&updates)upgrade=updates(q.phone);}catch{console.warn("Update inventory unavailable");}
+        await publish(q.request,{pong:true,leaseVersion:1,renewed,upgrade},reply);
       }
       return;
     }
