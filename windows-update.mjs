@@ -59,6 +59,52 @@ export function windowsHost(dir,key){
     }finally{await handle.close();await fs.unlink(lock);}
   }
   return {
+    async prune(now){
+      const s=await selections();
+      const id=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+      if(!s.active||!id.test(s.active)||(s.previous!==null&&!id.test(s.previous)))return 0;
+      const candidates=(await fs.readdir(dir)).filter(n=>n.startsWith("host-")&&id.test(n.slice(5))&&
+        n!=="host-"+s.active&&n!=="host-"+s.previous);
+      if(!candidates.length)return 0;
+      // Preserve the currently executing supervisor across multiple rotations.
+      const watch=await optional(path.join(dir,"watch.lock"));
+      const live=watch===null?null:JSON.parse(await optional(path.join(dir,"watch-runtime.json")));
+      if(watch!==null&&(!live||String(live.pid)!==watch))return 0;
+      await resolve(s.active);
+      if(s.previous)await resolve(s.previous);
+      let removed=0;
+      for(const name of candidates){
+        const root=path.join(dir,name);
+        if(root===live?.root||root===import.meta.dirname||root===path.dirname(process.execPath))continue;
+        try{
+          const info=await fs.lstat(root);
+          if(!info.isDirectory()||now-info.mtimeMs<7*86400000)continue;
+          const files=[],dirs=[];
+          async function scan(folder){
+            for(const e of await fs.readdir(folder,{withFileTypes:true})){
+              const file=path.join(folder,e.name);
+              if(e.isDirectory()){
+                if(!["node_modules","node_modules/ws","node_modules/ws/lib"].includes(path.relative(root,file).split(path.sep).join("/")))throw Error("Unknown directory");
+                await scan(file);dirs.push(file);
+              }else if(e.isFile()&&(await fs.lstat(file)).nlink===1)files.push(file);
+              else throw Error("Unexpected link");
+            }
+          }
+          await scan(root);
+          const checked=await resolve(name.slice(5));
+          if(!checked.root&&(dirs.length||files.length!==modules.length+2))continue;
+          const current=await selections();
+          if(current.active!==s.active||current.previous!==s.previous)break;
+          // Only unlink verified entries. Never recursively erase a directory.
+          const exe=path.join(root,"node.exe");
+          if(checked.root)await fs.unlink(exe);
+          for(const file of files)if(file!==exe)await fs.unlink(file);
+          for(const folder of dirs)await fs.rmdir(folder);
+          await fs.rmdir(root);removed++;
+        }catch{/* Unknown files, in-use executables and failed verification stay put. */}
+      }
+      return removed;
+    },
     active:async()=>resolve((await selections()).active),
     canApply:async n=>n==="windows"&&await idle(),
     async apply(n,file,d){
