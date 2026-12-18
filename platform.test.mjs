@@ -95,6 +95,9 @@ if(process.platform==="win32")test("scheduled full Windows switch, runtime, depe
   assert.equal(f.cli("status").plan.order[0],"android");
   const run=()=>execFileSync(process.execPath,[path.join(import.meta.dirname,"host.mjs"),"unused","--pair"],{cwd:f.root,encoding:"utf8",stdio:["ignore","pipe","pipe"]});
   assert.match(run(),/Private pairing key/);
+  // Only a disposable directory. No host lock or external service exists here.
+  execFileSync(process.execPath,[path.join(import.meta.dirname,"windows-entry.mjs"),"stop"],{cwd:f.root,stdio:"pipe"});
+  await fs.access(path.join(f.dir,"disable-watch"));
   await fs.appendFile(path.join(root,"node_modules/ws/index.js"),"// changed");
   assert.throws(run);
   assert.equal(f.cli("rollback-windows").phase,"uncertain");
