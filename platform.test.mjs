@@ -41,6 +41,9 @@ test("real host selector blocks busy installs, preserves state and reconciles th
   }
   assert.throws(()=>f.cli("offer-android"));
   assert.deepEqual(f.cli("apply-windows").plan.order,["android"]);
+  // Use only a temporary pairing file. Pair mode exits before Codex or a socket starts.
+  const launch=()=>execFileSync(process.execPath,[path.join(import.meta.dirname,"host.mjs"),"unused","--pair"],{cwd:f.root,encoding:"utf8",stdio:["ignore","pipe","pipe"]});
+  assert.match(launch(),/Private pairing key/);
   const selected=await f.host.active();
   assert.equal(selected.identity.build,2);
   assert.equal(f.cli("offer-android").phase,"awaiting Android approval");
@@ -51,8 +54,10 @@ test("real host selector blocks busy installs, preserves state and reconciles th
   assert.equal(await fs.readFile(path.join(f.dir,"pair.key"),"utf8"),"a".repeat(32));
   await fs.appendFile(selected.entry,"// damaged");
   await assert.rejects(f.host.active(),/integrity/);
+  assert.throws(launch);
   assert.equal(f.cli("rollback-windows").phase,"uncertain");
   assert.equal((await f.host.active()).identity.build,1);
+  assert.match(launch(),/Private pairing key/);
 });
 test("rollback preserves previous build and blocks unattended retry",async t=>{
   const f=await fixture(t);await f.stage();
