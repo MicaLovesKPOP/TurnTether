@@ -5,6 +5,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {verifyManifest} from "./release-security.mjs";
+import {verifyWindows,unpackWindows,checkWindows} from "./windows-bundle.mjs";
 const modules=["host-runtime","runtime","wire","host-quota","quota","channel","companion","sync","live-link","links","update-peer"];
 const baseline={version:"0.6.3",build:1,protocols:[1]};
 const hash=b=>createHash("sha256").update(b).digest("hex");
@@ -30,7 +31,12 @@ export function windowsHost(dir,key){
     if(!/^[a-f0-9-]{36}$/.test(ref))throw Error("Invalid host selector");
     const root=path.join(dir,"host-"+ref);
     const m=verifyManifest(await fs.readFile(path.join(root,"manifest.json")),await fs.readFile(path.join(root,"manifest.sig")),key);
-    const d=m.components.windows,bytes=await packHost(root);
+    const d=m.components.windows;
+    if(d.asset.endsWith(".ttwin")){
+      await verifyWindows(root,d);
+      return {identity:d,root,entry:pathToFileURL(path.join(root,"host-runtime.mjs"))};
+    }
+    const bytes=await packHost(root);
     if(bytes.length!==d.bytes||hash(bytes)!==d.sha256)throw Error("Installed host integrity failure");
     return {identity:d,entry:pathToFileURL(path.join(root,"host-runtime.mjs"))};
   }
@@ -58,14 +64,17 @@ export function windowsHost(dir,key){
     async apply(n,file,d){
       if(n!=="windows"||!await idle())throw Error("Windows activation blocked");
       const source=path.dirname(file);
+      const full=d.asset.endsWith(".ttwin");
+      if(!full&&(await selections()).active&&(await resolve((await selections()).active)).root)throw Error("Host-only replacement would remove managed components");
       const bytes=await fs.readFile(file);
-      if(bytes.length!==d.bytes||bytes.length>8*1024*1024||hash(bytes)!==d.sha256)throw Error("Invalid host bundle");
-      const data=JSON.parse(bytes);
-      if(data.format!==1||!data.files||Object.keys(data.files).length!==modules.length)throw Error("Unsupported host bundle");
+      if(bytes.length!==d.bytes||bytes.length>(full?256:8)*1024*1024||hash(bytes)!==d.sha256)throw Error("Invalid host bundle");
+      const data=full?null:JSON.parse(bytes);
+      if(!full&&(data.format!==1||!data.files||Object.keys(data.files).length!==modules.length))throw Error("Unsupported host bundle");
       const ref=randomUUID(),root=path.join(dir,"host-"+ref);
       await fs.mkdir(root,{mode:0o700});
       try{
-        for(const name of modules){
+        if(full)await unpackWindows(bytes,root);
+        else for(const name of modules){
           const body=data.files[name];
           if(typeof body!=="string")throw Error("Missing host module");
           const target=path.join(root,name+".mjs");
@@ -75,6 +84,7 @@ export function windowsHost(dir,key){
         for(const name of ["manifest.json","manifest.sig"])await fs.copyFile(path.join(source,name),path.join(root,name));
         const candidate=await resolve(ref);
         if(candidate.identity.sha256!==d.sha256||candidate.identity.build!==d.build)throw Error("Unexpected Windows identity");
+        if(full)await checkWindows(root);
         await select(ref,(await selections()).active);
       }catch(e){await fs.rm(root,{recursive:true,force:true});throw e;}
     },
