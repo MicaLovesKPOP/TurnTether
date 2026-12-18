@@ -805,6 +805,7 @@ function connect(index = 0) {
   }
   if (route.url) {
     detach = privateSocket(sock, channel, ready, receive, failed, 6000, {
+      foreground:visible,
       identity:()=>JSON.parse(Android.identity?.()||"null"),
       renew:()=>{
         leaseRequested=leaseVersion===1&&visible()&&!pending&&!waiting&&current?.id&&syncBase?.id===current.id?request:null;
