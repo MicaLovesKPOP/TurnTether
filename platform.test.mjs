@@ -51,7 +51,7 @@ test("real host selector blocks busy installs, preserves state and reconciles th
   assert.equal(await fs.readFile(path.join(f.dir,"pair.key"),"utf8"),"a".repeat(32));
   await fs.appendFile(selected.entry,"// damaged");
   await assert.rejects(f.host.active(),/integrity/);
-  await f.host.rollback();
+  assert.equal(f.cli("rollback-windows").phase,"uncertain");
   assert.equal((await f.host.active()).identity.build,1);
 });
 test("rollback preserves previous build and blocks unattended retry",async t=>{
