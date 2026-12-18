@@ -48,3 +48,14 @@ test("release preparation refuses missing compatibility bridge and reserved asse
   await assert.rejects(f.prepare({productVersion:"0.7.0",channel:"preview",releaseSequence:2,components},r),/bridge/);
   await assert.rejects(f.prepare({...f.spec,components:{...f.spec.components,android:{...f.spec.components.android,asset:"../outside.bin"}}}),/specification/);
 });
+
+test("Desktop link versions are explicit signed Windows metadata",async t=>{
+  const f=await fixture(t);
+  f.spec.components.windows.desktopProtocols=[1];
+  const r=await f.prepare();
+  assert.deepEqual(verifyManifest(r.bytes,r.signature,f.keys.publicKey).components.windows.desktopProtocols,[1]);
+  for(const bad of [[],[1,1],[0],["1"],null]){
+    f.spec.components.windows.desktopProtocols=bad;
+    await assert.rejects(f.prepare(),/Invalid Desktop protocols/);
+  }
+});
