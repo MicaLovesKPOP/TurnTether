@@ -78,7 +78,24 @@ export async function coordinator(dir,{pinnedPublicKey,readInstalled,channel="st
       const next={component,file,descriptor:m.components[component]};
       return callback?callback(next):{...i,next};
   });
+  async function finishStage(s,m,p){
+      const root=folder(s);
+      for(const n of p.order){
+        try{await staged(s,m,n);}
+        catch{await downloadArtifact(m.components[n],path.join(root,n+"-"+m.components[n].asset),{fetcher});}
+      }
+      s.phase=p.status==="current"?"complete":"ready";
+      await atomic(journal,JSON.stringify(s));
+      return {phase:s.phase,plan:p};
+  }
   return {
+    resume:()=>exclusive(async()=>{
+      const s=await saved();
+      if(s?.phase!=="staging")return inspect();
+      const m=await load(s),p=await plan(m,s);
+      if(p.status==="bridge-required")throw Error("Compatibility bridge required");
+      return finishStage(s,m,p);
+    }),
     status:()=>exclusive(inspect),
     stage:(bytes,signature)=>exclusive(async()=>{
       const m=verifyManifest(bytes,signature,pinnedPublicKey),old=await saved(),hash=digest(bytes);
@@ -92,13 +109,7 @@ export async function coordinator(dir,{pinnedPublicKey,readInstalled,channel="st
       await atomic(path.join(root,"manifest.json"),bytes);
       await atomic(path.join(root,"manifest.sig"),signature);
       await atomic(journal,JSON.stringify(s));
-      for(const n of p.order){
-        try{await staged(s,m,n);}
-        catch{await downloadArtifact(m.components[n],path.join(root,n+"-"+m.components[n].asset),{fetcher});}
-      }
-      s.phase=p.status==="current"?"complete":"ready";
-      await atomic(journal,JSON.stringify(s));
-      return {phase:s.phase,plan:p};
+      return finishStage(s,m,p);
     }),
     next:()=>withNext(),
     withNext,
