@@ -170,3 +170,6 @@ These checks cover the packaged interface and signed-in routing. Android WebView
 ## TT-DIST-01 / TT-NET-01 source qualification
 
 Run `node --test quota.test.mjs release-contract.test.mjs release-security.test.mjs` for the deterministic public-quota and update-ordering fixtures. These tests use no public relay, updater downloads, account or Desktop instance. See [distribution plan](distribution.md) for what remains unqualified.
+
+
+Second development checkpoint: run `node --test sync.test.mjs update-coordinator.test.mjs` for accelerated private lease, revision mismatch, old-client fallback, signed discovery, interrupted staging, tamper rejection and journaled fixture activation. Run `bash build-check.sh` with SDK 36/JDK 21 for regular/Pilot unsigned packaging (no signing keys or Android device required). Do not use the CLI against an actual installation until the owner has provisioned signed releases and independently verified inventory.
