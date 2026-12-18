@@ -4,6 +4,7 @@ import path from "node:path";
 import {createHash,randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
+import {desktopStamp,desktopPermit,sameDesktop} from "./live-link.mjs";
 import {verifyManifest} from "./release-security.mjs";
 import {verifyWindows,unpackWindows,checkWindows} from "./windows-bundle.mjs";
 const modules=["host-runtime","runtime","wire","host-quota","quota","channel","companion","sync","live-link","links","update-peer"];
@@ -40,22 +41,31 @@ export function windowsHost(dir,key){
     if(bytes.length!==d.bytes||hash(bytes)!==d.sha256)throw Error("Installed host integrity failure");
     return {identity:d,entry:pathToFileURL(path.join(root,"host-runtime.mjs"))};
   }
+  let approved;
   async function idle(){
-    for(const n of ["host","watch","desktop"]){
+    for(const n of ["host","watch"]){
       if(await optional(path.join(dir,n+".lock"))!==null)return false;
     }
     return true;
   }
-  async function select(active,previous){
-    await resolve(active);
+  async function select(active,previous,expected){
+    const target=await resolve(active);
     if(!await idle())throw Error("Host, supervisor or desktop lock present");
     // Reserve the same exclusive lock as host startup during the switch.
     const lock=path.join(dir,"host.lock");
     const handle=await fs.open(lock,"wx",0o600);
     try{
       await handle.writeFile(String(process.pid));
-      for(const name of ["watch","desktop"])if(await optional(path.join(dir,name+".lock"))!==null)throw Error("Supervisor or desktop started");
-      await atomicJSON(pointer,{active,previous});
+      // Block a new broker launch only during the final selector transaction.
+      const gate=path.join(dir,"desktop-switch.lock");
+      const barrier=await fs.open(gate,"wx",0o600);
+      try{
+        await barrier.writeFile(String(process.pid));
+        const live=await desktopPermit(dir,target.identity);
+        if(!sameDesktop(expected,live)||await optional(path.join(dir,"watch.lock"))!==null)
+          throw Error("Supervisor or Desktop attachment changed");
+        await atomicJSON(pointer,{active,previous});
+      }finally{await barrier.close();await fs.unlink(gate);}
     }finally{await handle.close();await fs.unlink(lock);}
   }
   return {
@@ -70,12 +80,14 @@ export function windowsHost(dir,key){
       const watch=await optional(path.join(dir,"watch.lock"));
       const live=watch===null?null:JSON.parse(await optional(path.join(dir,"watch-runtime.json")));
       if(watch!==null&&(!live||String(live.pid)!==watch))return 0;
+      let desktop;
+      try{desktop=desktopStamp(dir);}catch{return 0;}
       await resolve(s.active);
       if(s.previous)await resolve(s.previous);
       let removed=0;
       for(const name of candidates){
         const root=path.join(dir,name);
-        if(root===live?.root||root===import.meta.dirname||root===path.dirname(process.execPath))continue;
+        if((desktop&&path.relative(root,desktop.root)==="")||root===live?.root||root===import.meta.dirname||root===path.dirname(process.execPath))continue;
         try{
           const info=await fs.lstat(root);
           if(!info.isDirectory()||now-info.mtimeMs<7*86400000)continue;
@@ -94,6 +106,7 @@ export function windowsHost(dir,key){
           const checked=await resolve(name.slice(5));
           if(!checked.root&&(dirs.length||files.length!==modules.length+2))continue;
           const current=await selections();
+          if(!sameDesktop(desktop,desktopStamp(dir)))break;
           if(current.active!==s.active||current.previous!==s.previous)break;
           // Only unlink verified entries. Never recursively erase a directory.
           const exe=path.join(root,"node.exe");
@@ -106,9 +119,22 @@ export function windowsHost(dir,key){
       return removed;
     },
     active:async()=>resolve((await selections()).active),
-    canApply:async n=>n==="windows"&&await idle(),
+    canApply:async (n,d,requested)=>{
+      approved=undefined;
+      if(n!=="windows"||!await idle())return false;
+      if(!d)return true; // preliminary phone-host availability check only
+      try{
+        const live=await desktopPermit(dir,d);
+        if(requested!==undefined&&!sameDesktop(requested,live))return false;
+        approved={live,hash:d.sha256};
+        return true;
+      }catch{return false;}
+    },
     async apply(n,file,d){
       if(n!=="windows"||!await idle())throw Error("Windows activation blocked");
+      const permit=approved;approved=undefined;
+      const live=await desktopPermit(dir,d);
+      if(permit&&(permit.hash!==d.sha256||!sameDesktop(permit.live,live)))throw Error("Desktop session changed");
       const source=path.dirname(file);
       const full=d.asset.endsWith(".ttwin");
       if(!full&&(await selections()).active&&(await resolve((await selections()).active)).root)throw Error("Host-only replacement would remove managed components");
@@ -131,13 +157,13 @@ export function windowsHost(dir,key){
         const candidate=await resolve(ref);
         if(candidate.identity.sha256!==d.sha256||candidate.identity.build!==d.build)throw Error("Unexpected Windows identity");
         if(full)await checkWindows(root);
-        await select(ref,(await selections()).active);
+        await select(ref,(await selections()).active,live);
       }catch(e){await fs.rm(root,{recursive:true,force:true});throw e;}
     },
     async rollback(){
       const s=await selections();
       if(!s.active)throw Error("No earlier host");
-      await select(s.previous,null);
+      await select(s.previous,null,await desktopPermit(dir,(await resolve(s.previous)).identity));
     },
     async previous(){const s=await selections();if(!s.active)throw Error("No earlier host");return (await resolve(s.previous)).identity;}
   };
