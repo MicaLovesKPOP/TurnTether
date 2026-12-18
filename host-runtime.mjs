@@ -91,10 +91,30 @@ async function run() {
   const {combined,desktopClient}=await import("./live-link.mjs");
   const transport = channel(combined(app,desktopClient(dir)), keys, {budget:hostQuota(dir),updates:peerUpdates(dir)});
   const stopFile=path.join(dir,"stop-"+process.pid);
+  const ticket=path.join(dir,"maintenance.json");
+  let checking=false,lastCheck=0;
+  function eligible(){
+    if(stop||process.env.TT_MANAGED_HOST!=="1"||!fs.existsSync(ticket)||
+       fs.existsSync(stopFile)||fs.existsSync(path.join(dir,"desktop.lock"))||
+       fs.existsSync(path.join(dir,"disable-watch")))return false;
+    try{
+      const t=JSON.parse(fs.readFileSync(ticket,"utf8"));
+      return t.pid===process.pid&&t.until>Date.now()&&t.until-Date.now()<=600000&&
+        fs.readFileSync(path.join(dir,"automatic.enabled"),"utf8")==="enabled";
+    }catch{return false;}
+  }
   const control=setInterval(()=>{
     if(fs.existsSync(stopFile)){
       fs.rmSync(stopFile,{force:true});
       shutdown();
+    }else if(!checking&&Date.now()-lastCheck>=15000&&eligible()){
+      checking=true;lastCheck=Date.now();
+      transport.drainForMaintenance(()=>app.maintenanceIdle(),()=>{
+        if(!eligible())return false;
+        process.exitCode=75;
+        shutdown();
+        return true;
+      }).catch(()=>{}).finally(()=>{checking=false;});
     }
   },1500);
   const links = [];
@@ -151,7 +171,10 @@ try {
   process.exitCode = 1;
 } finally {
   try {
-    await runtime?.close();
+    await runtime?.close({maintenance:process.exitCode===75});
+  } catch(e) {
+    process.exitCode=1;
+    throw e;
   } finally {
     fs.unlinkSync(lock);
   }
