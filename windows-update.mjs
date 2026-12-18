@@ -169,7 +169,13 @@ export function windowsHost(dir,key){
         if(candidate.identity.sha256!==d.sha256||candidate.identity.build!==d.build)throw Error("Unexpected Windows identity");
         if(full)await checkWindows(root);
         await select(ref,(await selections()).active,live);
-      }catch(e){await fs.rm(root,{recursive:true,force:true});throw e;}
+      }catch(e){
+        // A filesystem error during lock release may follow a committed switch.
+        // Leave the directory intact unless the selector proves it is unused.
+        const current=await selections().catch(()=>null);
+        if(current&&current.active!==ref&&current.previous!==ref)await fs.rm(root,{recursive:true,force:true});
+        throw e;
+      }
     },
     async rollback(){
       const s=await selections();
