@@ -165,3 +165,8 @@ On 17 December 2026, a test harness extracted the signed APK’s HTML and JavaSc
 - A fresh process matched the client request ID to exactly one saved user message in each test, verified the completed answer and found an empty queue.
 
 These checks cover the packaged interface and signed-in routing. Android WebView, the native Android bridge and physical networks still need testing together. Run `npm test` and `node ui-check.mjs "<path-to-Edge>"` for regression coverage without a signed-in send.
+
+
+## TT-DIST-01 / TT-NET-01 source qualification
+
+Run `node --test quota.test.mjs release-contract.test.mjs` for the deterministic public-quota and update-ordering fixtures. These tests use no public relay, updater downloads, account or Desktop instance. See [distribution plan](distribution.md) for what remains unqualified.
