@@ -13,18 +13,19 @@ const read=async n=>JSON.parse(await fs.readFile(path.join(dir,n+".json"),"utf8"
 const config=await read("update-config");
 const pinnedPublicKey=await fs.readFile(path.join(dir,"release-public.pem"),"utf8");
 const windows=windowsHost(dir,pinnedPublicKey);
-const readInstalled=async()=>{
+const readPeers=async()=>{
   const phone=await read("phone-build");
   const age=Date.now()-phone.at;
   if(phone.pair!==binding(dir)||!Number.isFinite(age)||age<0||age>3600000)throw Error("Connect paired regular Android app privately to refresh inventory");
   if(typeof config.relayInstalled!=="boolean")throw Error("Specify relayInstalled in update-config.json");
-  const installed={android:phone.android,windows:(await windows.active()).identity};
+  const installed={android:phone.android};
   if(config.relayInstalled){
     installed.relay=(await read("installed-components")).relay;
     if(!installed.relay)throw Error("Relay inventory required");
   }
   return installed;
 };
+const readInstalled=async()=>({...await readPeers(),windows:(await windows.active()).identity});
 const policy={channel:config.channel,pinnedPublicKey,readInstalled};
 const c=await coordinator(path.join(dir,"updates"),policy);
 const offer=path.join(dir,"android-offer.json");
@@ -47,7 +48,7 @@ else if(action==="offer-android")result=await c.withNext(async next=>{
   return {phase:"awaiting Android approval",until};
 });
 else if(action==="rollback-windows")result=await c.rollback(async()=>{
-  const installed=await readInstalled(),prior=await windows.previous();
+  const installed=await readPeers(),prior=await windows.previous();
   if(!prior.protocols.some(v=>installed.android.protocols.includes(v)&&(!installed.relay||installed.relay.protocols.includes(v))))throw Error("Rollback would break compatibility");
   await fs.rm(offer,{force:true});
   await windows.rollback();
