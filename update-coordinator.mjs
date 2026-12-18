@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Host-side transaction engine. Platform adapters must observe real installed
+// builds, enforce idle/approval gates, and never retry an uncertain activation.
+import fs from "node:fs/promises";
+import path from "node:path";
+import {createHash} from "node:crypto";
+import {planUpdate} from "./release-contract.mjs";
+import {verifyManifest,verifyArtifact} from "./release-security.mjs";
+import {downloadArtifact} from "./update-source.mjs";
+const names=["android","windows","relay"];
+const digest=bytes=>createHash("sha256").update(bytes).digest("hex");
+async function atomic(file,data){
+  const tmp=file+".tmp";
+  const f=await fs.open(tmp,"w",0o600);
+  try{await f.writeFile(data);await f.sync();}finally{await f.close();}
+  await fs.rename(tmp,file);
+}
+async function readJSON(file){
+  try{return JSON.parse(await fs.readFile(file,"utf8"));}
+  catch(e){if(e.code==="ENOENT")return null;throw e;}
+}
+const sameBuild=(a,b)=>a&&b&&a.version===b.version&&a.build===b.build&&
+  JSON.stringify([...a.protocols].sort())===JSON.stringify([...b.protocols].sort());
+export async function coordinator(dir,{pinnedPublicKey,readInstalled,channel="stable",fetcher=fetch}){
+  await fs.mkdir(dir,{recursive:true,mode:0o700});
+  const journal=path.join(dir,"journal.json");
+  const lock=path.join(dir,"update.lock");
+  async function exclusive(fn){
+    const l=await fs.open(lock,"wx",0o600);
+    try{await l.writeFile(JSON.stringify({pid:process.pid,started:Date.now()}));await l.sync();return await fn();}
+    finally{await l.close();await fs.unlink(lock);}
+  }
+  async function saved(){
+    const state=await readJSON(journal);
+    if(!state)return null;
+    if(!Number.isSafeInteger(state.sequence)||state.sequence<1||! /^[a-f0-9]{64}$/.test(state.digest)||
+      !["staging","ready","applying","complete","uncertain"].includes(state.phase)||
+      (state.step&&!names.includes(state.step)))throw Error("Invalid update journal");
+    return state;
+  }
+  const folder=s=>path.join(dir,s.sequence+"-"+s.digest);
+  async function load(s){
+    const root=folder(s),bytes=await fs.readFile(path.join(root,"manifest.json")),sig=await fs.readFile(path.join(root,"manifest.sig"));
+    const m=verifyManifest(bytes,sig,pinnedPublicKey);
+    if(digest(bytes)!==s.digest||m.releaseSequence!==s.sequence)throw Error("Update journal manifest mismatch");
+    return m;
+  }
+  async function plan(m,s){
+    return planUpdate(await readInstalled(),m,{channel,lastReleaseSequence:s?.sequence??0});
+  }
+  async function staged(s,m,n){
+    const file=path.join(folder(s),n+"-"+m.components[n].asset);
+    await verifyArtifact(file,m.components[n]);
+    return file;
+  }
+  async function inspect(){
+    let s=await saved();
+    if(!s)return {phase:"none"};
+    const m=await load(s);
+    // Compare real observed build after interruption. Never repeat an installer.
+    if(s.phase==="applying"){
+      const actual=await readInstalled();
+      s={...s,phase:sameBuild(actual[s.step],m.components[s.step])?"ready":"uncertain",step:null};
+      await atomic(journal,JSON.stringify(s));
+    }
+    const p=await plan(m,s);
+    if(p.status==="current"&&s.phase!=="complete"){
+      s={...s,phase:"complete",step:null};await atomic(journal,JSON.stringify(s));
+    }
+    return {phase:s.phase,sequence:s.sequence,productVersion:m.productVersion,plan:p};
+  }
+  return {
+    status:()=>exclusive(inspect),
+    stage:(bytes,signature)=>exclusive(async()=>{
+      const m=verifyManifest(bytes,signature,pinnedPublicKey),old=await saved(),hash=digest(bytes);
+      if(old&&(m.releaseSequence<old.sequence||(m.releaseSequence===old.sequence&&hash!==old.digest)))throw Error("Stale or conflicting release");
+      if(old&&["applying","uncertain"].includes(old.phase))throw Error("Resolve the interrupted installation first");
+      if(old&&old.phase!=="complete"&&m.releaseSequence!==old.sequence)throw Error("Finish the staged release first");
+      const p=await plan(m,old);
+      if(p.status==="bridge-required")throw Error("Compatibility bridge required");
+      const s={sequence:m.releaseSequence,digest:hash,phase:"staging",step:null};
+      const root=folder(s);await fs.mkdir(root,{recursive:true,mode:0o700});
+      await atomic(path.join(root,"manifest.json"),bytes);
+      await atomic(path.join(root,"manifest.sig"),signature);
+      await atomic(journal,JSON.stringify(s));
+      for(const n of p.order){
+        try{await staged(s,m,n);}
+        catch{await downloadArtifact(m.components[n],path.join(root,n+"-"+m.components[n].asset),{fetcher});}
+      }
+      s.phase=p.status==="current"?"complete":"ready";
+      await atomic(journal,JSON.stringify(s));
+      return {phase:s.phase,plan:p};
+    }),
+    next:()=>exclusive(async()=>{
+      const i=await inspect();if(i.phase!=="ready"||i.plan.status!=="ready")return i;
+      const s=await saved(),m=await load(s);
+      // Verify every pending artifact before allowing even the first activation.
+      for(const n of i.plan.components)await staged(s,m,n);
+      const component=i.plan.order[0],file=await staged(s,m,component);
+      return {...i,next:{component,file,descriptor:m.components[component]}};
+    }),
+    applyNext:adapter=>exclusive(async()=>{
+      const i=await inspect();
+      if(i.phase!=="ready"||i.plan.status!=="ready")return i;
+      const s=await saved(),m=await load(s),component=i.plan.order[0];
+      if(!adapter||typeof adapter.canApply!=="function"||typeof adapter.apply!=="function")throw Error("No qualified installer");
+      if(!(await adapter.canApply(component,m.components[component])))return {...i,blocked:"Installer not ready or approval required"};
+      for(const n of i.plan.components)await staged(s,m,n);
+      const file=await staged(s,m,component);
+      await atomic(journal,JSON.stringify({...s,phase:"applying",step:component}));
+      // A failure leaves applying in the durable journal, even if the caller dies.
+      await adapter.apply(component,file,m.components[component]);
+      return inspect();
+    }),
+    // Explicit operator acknowledgement after examining the real installed versions.
+    // Does not activate or download anything.
+    acknowledge:()=>exclusive(async()=>{
+      const i=await inspect();
+      if(i.phase!=="uncertain")return i;
+      const s=await saved();
+      if(i.plan.status!=="ready")throw Error("Cannot safely continue");
+      await atomic(journal,JSON.stringify({...s,phase:"ready"}));
+      return inspect();
+    })
+  };
+}
