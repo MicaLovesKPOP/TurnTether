@@ -2,16 +2,19 @@
 import { ClientError } from "./companion.mjs";
 
 // One serialized dispatcher for all routes. A response stays on its original link.
-export function channel(app, keys) {
+export function channel(app, keys, {budget, fetcher=fetch, clock=Date.now, tickMs=6000} = {}) {
   let watch,
     serial = Promise.resolve(),
     sequence = 0;
   class RelayLimit extends Error {}
   const seen = new Map();
-  async function publish(request, result, reply) {
+  async function publish(request, result, reply, critical=false, reserved=false) {
     const body = await keys.seal({ request, sequence: ++sequence, ...result });
     if (reply) return reply(body);
-    const response = await fetch("https://ntfy.sh/" + keys.send, {
+    if (!budget || (!reserved && !budget.take(critical))) throw new RelayLimit();
+    // A provider cooldown overrides even a reserved publication.
+    if (!budget.status().available) throw new RelayLimit();
+    const response = await fetcher("https://ntfy.sh/" + keys.send, {
       method: "POST",
       headers: { Cache: "no", Firebase: "no" },
       body,
@@ -20,20 +23,25 @@ export function channel(app, keys) {
     });
     await response.body?.cancel();
     if (response.status === 429) {
-      const wait = Number(response.headers.get("retry-after"));
-      console.warn("ntfy rate limit reached.", wait > 0 ? "Retry after " + wait + " seconds." : "");
+      budget.coolDown(response.headers.get("retry-after"));
+      console.warn("ntfy rate limit reached. Public publications paused.");
       throw new RelayLimit();
     }
     if (!response.ok) throw Error("Relay declined update");
   }
   async function update() {
-    if (!watch || Date.now() > watch.until) return;
+    if (!watch || clock() > watch.until) {watch=null;return;}
+    if (!watch.reply && !budget?.canTake(true)) return;
     if (watch.reply?.closed?.()) { watch = null; return; }
     const v = await app.view(watch.id);
     const mark = JSON.stringify(v);
     if (mark !== watch.mark) {
-      await publish(watch.request, v, watch.reply);
+      const completion=watch.status==="inProgress" && v.status && v.status!=="inProgress";
+      if (!watch.reply && !completion && (clock()-watch.sentAt<budget.interval() || !budget.canTake()))return;
+      await publish(watch.request, v, watch.reply, completion);
       watch.mark = mark;
+      watch.status=v.status;
+      watch.sentAt=clock();
     }
   }
   async function receive(data, reply) {
@@ -46,37 +54,46 @@ export function channel(app, keys) {
       return;
     }
     if (!q || typeof q.request !== "string" || seen.has(q.request)) return;
-    for (const [key, until] of seen) if (until < Date.now()) seen.delete(key);
-    seen.set(q.request, Date.now() + 200000);
+    for (const [key, until] of seen) if (until < clock()) seen.delete(key);
+    seen.set(q.request, clock() + 200000);
     if (q.action === "ping") {
       if (reply) await publish(q.request, {pong:true}, reply);
       return;
     }
+    const mutation=["new","reply","replyDesktop","replyIndependent","send","queue","steer"].includes(q.action);
+    // Reserve a final response before invoking a public command. Never dispatch
+    // an operation if no response budget remains. Private links bypass quota.
+    const reserved=!reply;
+    if (reserved && !budget?.take(mutation)) return;
     if (q.action !== "older") watch = null;
+    let publishing=false;
     try {
-      const timer=q.receipts===true && ["new","reply","replyDesktop","replyIndependent","send","queue","steer"].includes(q.action)
+      const timer=reply && q.receipts===true && ["new","reply","replyDesktop","replyIndependent","send","queue","steer"].includes(q.action)
         ? setTimeout(()=>publish(q.request,{received:true},reply).catch(()=>{}),1200) : null;
       let result;
       try {result=await app.handle(q);} finally {clearTimeout(timer);}
-      await publish(q.request, result, reply);
+      publishing=true;
+      await publish(q.request, result, reply, mutation, reserved);
       if (result.id && !result.offset && !result.older) {
         watch = {
           id: result.id,
           request: q.request,
           reply,
-          until: Date.now() + 300000,
+          until: clock() + 300000,
           mark: result.accepted ? "" : JSON.stringify(result),
+          status: result.accepted ? "inProgress" : result.status,
+          sentAt: clock(),
         };
         if (result.accepted) await update().catch(()=>{});
       }
     } catch (e) {
-      if (e instanceof RelayLimit) return;
+      if (e instanceof RelayLimit || publishing) return;
       await publish(q.request, {
         error:
           e instanceof ClientError
             ? e.message
             : "Cannot confirm. Refresh history before trying again.",
-      }, reply);
+      }, reply, mutation, reserved);
     }
   }
   const schedule = (op) => {
@@ -98,9 +115,10 @@ export function channel(app, keys) {
         }
       });
     }
-  }, 6000);
+  }, tickMs);
   return {
     inbound(packet, reply) { schedule(() => receive(packet, reply)); },
+    observe() { schedule(update); return serial; },
     async close() {
       clearInterval(timer);
       await serial;
