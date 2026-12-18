@@ -9,6 +9,8 @@ export function channel(app, keys, {budget, updates, fetcher=fetch, clock=Date.n
     sequence = 0;
   class RelayLimit extends Error {}
   const seen = new Map();
+  let lastUse=clock(),draining=false,uncertain=false;
+  const quiet=()=>!draining&&!uncertain&&clock()-lastUse>=600000&&(!watch||watch.until<clock());
   async function publish(request, result, reply, critical=false, reserved=false) {
     const body = await keys.seal({ request, sequence: ++sequence, ...result });
     if (reply) return reply(body);
@@ -72,6 +74,7 @@ export function channel(app, keys, {budget, updates, fetcher=fetch, clock=Date.n
     if (!q || typeof q.request !== "string" || seen.has(q.request)) return;
     for (const [key, until] of seen) if (until < clock()) seen.delete(key);
     seen.set(q.request, clock() + 200000);
+    if(q.action!=="ping"||q.renew||q.foreground!==false)lastUse=clock();
     if (q.action === "ping") {
       if (reply) {
         const renewed=!!(watch?.leased && q.renew===watch.request &&
@@ -94,7 +97,9 @@ export function channel(app, keys, {budget, updates, fetcher=fetch, clock=Date.n
       const timer=reply && q.receipts===true && ["new","reply","replyDesktop","replyIndependent","send","queue","steer"].includes(q.action)
         ? setTimeout(()=>publish(q.request,{received:true},reply).catch(()=>{}),1200) : null;
       let result;
-      try {result=await app.handle(q);} finally {clearTimeout(timer);}
+      try {result=await app.handle(q);}
+      catch(e){if(mutation)uncertain=true;throw e;}
+      finally {clearTimeout(timer);}
       publishing=true;
       await publish(q.request, result, reply, mutation, reserved);
       if (result.id && !result.offset && !result.older) {
@@ -113,6 +118,7 @@ export function channel(app, keys, {budget, updates, fetcher=fetch, clock=Date.n
         if (result.accepted) await update().catch(()=>{});
       }
     } catch (e) {
+      if(mutation&&publishing)uncertain=true;
       if (e instanceof RelayLimit || publishing) return;
       await publish(q.request, {
         error:
@@ -143,7 +149,18 @@ export function channel(app, keys, {budget, updates, fetcher=fetch, clock=Date.n
     }
   }, tickMs);
   return {
-    inbound(packet, reply) { schedule(() => receive(packet, reply)); },
+    inbound(packet, reply) { if(!draining)schedule(() => receive(packet, reply)); },
+    async drainForMaintenance(check,commit){
+      if(!quiet())return false;
+      const before=serial;
+      await before;
+      if(before!==serial||!quiet()||!await check()||before!==serial||!quiet())return false;
+      // No await between the final generation check and closing admission.
+      if(!commit())return false;
+      draining=true;
+      clearInterval(timer);
+      return true;
+    },
     observe() { schedule(update); return serial; },
     async close() {
       clearInterval(timer);
