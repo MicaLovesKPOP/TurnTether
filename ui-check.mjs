@@ -219,7 +219,7 @@ const server = http.createServer(async (req, res) => {
       );
   if (req.url === "/test.js")
     return res.writeHead(200, { "Content-Type": "text/javascript" }).end(test);
-  if (["/phone.mjs", "/wire.mjs", "/routes.mjs", "/quota.mjs"].includes(req.url))
+  if (["/phone.mjs", "/wire.mjs", "/routes.mjs", "/quota.mjs", "/sync.mjs"].includes(req.url))
     return res
       .writeHead(200, { "Content-Type": "text/javascript" })
       .end(fs.readFileSync(req.url.slice(1)));
