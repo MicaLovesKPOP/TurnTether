@@ -1,19 +1,33 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Operator-only preview entry point. Does not stop processes or apply installers.
 import fs from "node:fs/promises";
 import path from "node:path";
 import {coordinator} from "./update-coordinator.mjs";
 import {discoverRelease,fetchSignedRelease} from "./update-source.mjs";
 import {planUpdate} from "./release-contract.mjs";
+import {windowsHost,atomicJSON} from "./windows-update.mjs";
+import {binding} from "./update-peer.mjs";
 const [action,tag]=process.argv.slice(2);
-if(!["check","stage","status","next","acknowledge"].includes(action))throw Error("Usage: node update-cli.mjs check|stage|status|next|acknowledge [release-tag]");
-const privateDir=path.resolve("turntether-private");
-const config=JSON.parse(await fs.readFile(path.join(privateDir,"update-config.json"),"utf8"));
-const readInstalled=async()=>JSON.parse(await fs.readFile(path.join(privateDir,"installed-components.json"),"utf8"));
-// Provision the pinned trust key independently, never from a release download.
-const pinnedPublicKey=await fs.readFile(path.join(privateDir,"release-public.pem"),"utf8");
+if(!["check","stage","status","next","acknowledge","apply-windows","offer-android","rollback-windows"].includes(action))throw Error("Unknown update action");
+const dir=path.resolve("turntether-private");
+const read=async n=>JSON.parse(await fs.readFile(path.join(dir,n+".json"),"utf8"));
+const config=await read("update-config");
+const pinnedPublicKey=await fs.readFile(path.join(dir,"release-public.pem"),"utf8");
+const windows=windowsHost(dir,pinnedPublicKey);
+const readInstalled=async()=>{
+  const phone=await read("phone-build");
+  const age=Date.now()-phone.at;
+  if(phone.pair!==binding(dir)||!Number.isFinite(age)||age<0||age>3600000)throw Error("Connect paired regular Android app privately to refresh inventory");
+  if(typeof config.relayInstalled!=="boolean")throw Error("Specify relayInstalled in update-config.json");
+  const installed={android:phone.android,windows:(await windows.active()).identity};
+  if(config.relayInstalled){
+    installed.relay=(await read("installed-components")).relay;
+    if(!installed.relay)throw Error("Relay inventory required");
+  }
+  return installed;
+};
 const policy={channel:config.channel,pinnedPublicKey,readInstalled};
-const c=await coordinator(path.join(privateDir,"updates"),policy);
+const c=await coordinator(path.join(dir,"updates"),policy);
+const offer=path.join(dir,"android-offer.json");
 let result;
 if(action==="check"||action==="stage"){
   const release=tag?await fetchSignedRelease(tag,pinnedPublicKey):await discoverRelease(pinnedPublicKey,policy);
@@ -22,5 +36,21 @@ if(action==="check"||action==="stage"){
     const current=await c.status();
     result=planUpdate(await readInstalled(),release.manifest,{channel:config.channel,lastReleaseSequence:current.sequence??0});
   }
-}else result=await c[action]();
+}else if(action==="apply-windows")result=await c.applyNext(windows);
+else if(action==="offer-android")result=await c.withNext(async next=>{
+  if(next.component!=="android")throw Error("Android is not the next step");
+  const {android}=await readInstalled();
+  const {build,version,asset,tag,sha256,bytes}=next.descriptor;
+  if(!asset.endsWith(".apk")||bytes>134217728||!next.descriptor.protocols.includes(1))throw Error("Unsupported Android artifact");
+  const until=Date.now()+900000;
+  await atomicJSON(offer,{pair:binding(dir),from:android.build,until,target:{build,version,asset,tag,sha256,bytes,until}});
+  return {phase:"awaiting Android approval",until};
+});
+else if(action==="rollback-windows")result=await c.rollback(async()=>{
+  const installed=await readInstalled(),prior=await windows.previous();
+  if(!prior.protocols.some(v=>installed.android.protocols.includes(v)&&(!installed.relay||installed.relay.protocols.includes(v))))throw Error("Rollback would break compatibility");
+  await fs.rm(offer,{force:true});
+  await windows.rollback();
+});
+else result=await c[action]();
 console.log(JSON.stringify(result,null,2));
