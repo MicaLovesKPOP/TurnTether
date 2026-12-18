@@ -89,6 +89,47 @@ export async function coordinator(dir,{pinnedPublicKey,readInstalled,channel="st
       return {phase:s.phase,plan:p};
   }
   return {
+    cleanup:(windows,now=Date.now())=>exclusive(async()=>{
+      const s=await saved();
+      const result={installations:0,downloads:0};
+      if(!s||!["complete","ready","staging"].includes(s.phase))return result;
+      await load(s);
+      if(!(await fs.lstat(dir)).isDirectory())return result;
+      result.installations=await windows.prune(now);
+      for(const name of await fs.readdir(dir)){
+        const match=/^([1-9]\d*)-([a-f0-9]{64})$/.exec(name);
+        if(!match)continue;
+        const sequence=Number(match[1]),current=sequence===s.sequence;
+        if(!Number.isSafeInteger(sequence)||sequence>s.sequence||
+          (current&&(match[2]!==s.digest||s.phase!=="complete")))continue;
+        const root=path.join(dir,name);
+        try{
+          const info=await fs.lstat(root);
+          if(!info.isDirectory()||now-info.mtimeMs<86400000)continue;
+          if(current&&now-(await fs.stat(journal)).mtimeMs<86400000)continue;
+          const entries=await fs.readdir(root,{withFileTypes:true});
+          if(!entries.every(e=>e.isFile()))continue;
+          const m=await load({sequence,digest:match[2]});
+          const allowed=new Set(["manifest.json","manifest.sig"]);
+          for(const n of names){
+            const base=n+"-"+m.components[n].asset;
+            allowed.add(base);allowed.add(base+".part");
+          }
+          if(entries.some(e=>!allowed.has(e.name)))continue;
+          for(const e of entries){
+            if(e.name==="manifest.json"||e.name==="manifest.sig")continue;
+            const file=path.join(root,e.name),stat=await fs.lstat(file);
+            if(!stat.isFile()||stat.nlink!==1||now-stat.mtimeMs<86400000)continue;
+            await fs.unlink(file);result.downloads++;
+          }
+          if(!current&&(await fs.readdir(root)).length===2){
+            for(const n of ["manifest.json","manifest.sig"])await fs.unlink(path.join(root,n));
+            await fs.rmdir(root);
+          }
+        }catch{/* Never broaden cleanup after an unreadable or unfamiliar entry. */}
+      }
+      return result;
+    }),
     resume:()=>exclusive(async()=>{
       const s=await saved();
       if(s?.phase!=="staging")return inspect();
@@ -139,6 +180,14 @@ export async function coordinator(dir,{pinnedPublicKey,readInstalled,channel="st
       if(i.phase!=="uncertain")return i;
       const s=await saved();
       if(i.plan.status!=="ready")throw Error("Cannot safely continue");
+      const m=await load(s);
+      for(const n of i.plan.components){
+        try{await staged(s,m,n);}
+        catch{
+          await atomic(journal,JSON.stringify({...s,phase:"staging"}));
+          return inspect();
+        }
+      }
       await atomic(journal,JSON.stringify({...s,phase:"ready"}));
       return inspect();
     })
