@@ -87,7 +87,12 @@ if(process.platform==="win32")test("scheduled full Windows switch, runtime, depe
   await fs.writeFile(lock,"1");
   assert.equal(f.cli("auto").phase,"waiting for idle");
   await fs.unlink(lock);
-  f.cli("auto");
+  const hostLock=path.join(f.dir,"host.lock");
+  await fs.writeFile(hostLock,"1234");
+  assert.equal(f.cli("auto").phase,"waiting for quiet host");
+  assert.equal(JSON.parse(await fs.readFile(path.join(f.dir,"maintenance.json"),"utf8")).pid,1234);
+  await fs.unlink(hostLock);
+  f.cli("maintain");
   const {root,identity}=await f.host.active();
   assert.equal(identity.build,2);
   assert.equal(f.report(f.phone).build,12);
@@ -102,4 +107,41 @@ if(process.platform==="win32")test("scheduled full Windows switch, runtime, depe
   assert.throws(run);
   assert.equal(f.cli("rollback-windows").phase,"uncertain");
   assert.equal((await f.host.active()).identity.build,1);
+});
+
+test("cleanup retains active, rollback, altered and unrelated directories and all pending downloads",async t=>{
+  const f=await fixture(t);await f.stage();f.cli("apply-windows");
+  const selection=path.join(f.dir,"host-selection.json");
+  const s=JSON.parse(await fs.readFile(selection,"utf8"));
+  const active=path.join(f.dir,"host-"+s.active);
+  const copy=async()=>{const id=crypto.randomUUID();await fs.cp(active,path.join(f.dir,"host-"+id),{recursive:true});return id;};
+  s.previous=await copy();await fs.writeFile(selection,JSON.stringify(s));
+  const old=await copy(),extra=await copy(),bad=await copy(),pin=await copy();
+  await fs.writeFile(path.join(f.dir,"host-"+extra,"personal.txt"),"keep");
+  await fs.appendFile(path.join(f.dir,"host-"+bad,"wire.mjs"),"// changed");
+  await fs.writeFile(path.join(f.dir,"watch.lock"),"99");
+  await fs.writeFile(path.join(f.dir,"watch-runtime.json"),JSON.stringify({pid:99,root:path.join(f.dir,"host-"+pin)}));
+  const future=Date.now()+8*86400000;
+  assert.deepEqual(await f.c.cleanup(f.host),{installations:0,downloads:0});
+  assert.deepEqual(await f.c.cleanup(f.host,future),{installations:1,downloads:0});
+  await assert.rejects(fs.stat(path.join(f.dir,"host-"+old)),{code:"ENOENT"});
+  for(const id of [s.active,s.previous,extra,bad,pin])await fs.access(path.join(f.dir,"host-"+id,"wire.mjs"));
+  assert.equal((await f.c.next()).next.component,"android");
+  f.phone.build=12;f.phone.version="0.7.0";
+  assert.equal((await f.c.status()).phase,"complete");
+  assert.equal((await f.c.cleanup(f.host,future)).downloads,2);
+  assert.equal((await f.c.status()).phase,"complete");
+  assert.equal((await f.c.cleanup(f.host,future)).downloads,0);
+  await fs.access(path.join(f.dir,"pair.key"));
+});
+test("supervisor resumes after maintenance failure and respects explicit stop",async t=>{
+  const f=await fixture(t);
+  await fs.writeFile(path.join(f.root,"host.mjs"),'import fs from "node:fs";fs.appendFileSync("runs","x");process.exit(fs.existsSync("attempt")?0:75);');
+  await fs.writeFile(path.join(f.root,"update-cli.mjs"),'import fs from "node:fs";fs.writeFileSync("attempt",process.argv[2]);process.exit(1);');
+  const launch=()=>execFileSync(process.execPath,[path.join(import.meta.dirname,"host-watch.mjs"),"unused"],{cwd:f.root,timeout:15000});
+  launch();
+  assert.equal(await fs.readFile(path.join(f.root,"runs"),"utf8"),"xx");
+  assert.equal(await fs.readFile(path.join(f.root,"attempt"),"utf8"),"maintain");
+  await fs.writeFile(path.join(f.dir,"disable-watch"),"");
+  launch();assert.equal(await fs.readFile(path.join(f.root,"runs"),"utf8"),"xx");
 });
