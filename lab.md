@@ -173,3 +173,6 @@ Run `node --test quota.test.mjs release-contract.test.mjs release-security.test.
 
 
 Second development checkpoint: run `node --test sync.test.mjs update-coordinator.test.mjs` for accelerated private lease, revision mismatch, old-client fallback, signed discovery, interrupted staging, tamper rejection and journaled fixture activation. Run `bash build-check.sh` with SDK 36/JDK 21 for regular/Pilot unsigned packaging (no signing keys or Android device required). Do not use the CLI against an actual installation until the owner has provisioned signed releases and independently verified inventory.
+
+
+GitHub Actions run 50208501909 on 2d5eee37bf1b099fcad3c5d86fce68078b88810a passed 71 source tests (including encrypted loopback watch renewal beyond five virtual minutes and reconnect) and the unsigned regular/Pilot APK packaging checks. The two earlier Android jobs stopped during SDK provisioning, before compilation; the workflow now provisions the exact SDK packages. Physical Android, Windows installation, production signing and route/AdGuard qualification remain open. Run `node --test release-prepare.test.mjs` for offline manifest preparation, unchanged signed asset reuse, tampered previous manifest and compatibility bridge fixtures; these use only ephemeral keys and files.
