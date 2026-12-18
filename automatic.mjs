@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {atomicJSON} from "./windows-update.mjs";
 const hour=3600000;
-export async function automatic({dir,c,windows,discover,offer,enabled,clock=Date.now}){
+export async function automatic({dir,c,windows,discover,offer,enabled,maintenance,clock=Date.now}){
   if(!await enabled())return {phase:"disabled"};
   const file=path.join(dir,"automatic-status.json");
   let state={nextCheck:0,failures:0};
@@ -34,7 +34,11 @@ export async function automatic({dir,c,windows,discover,offer,enabled,clock=Date
       await offer();
       return save("awaiting Android approval",{failures:0,retryAt:0});
     }
-    if(next!=="windows"||!await windows.canApply(next))return save("waiting for idle");
+    if(next!=="windows")return save("waiting for idle");
+    if(!await windows.canApply(next)){
+      if(maintenance&&await maintenance())return save("waiting for quiet host");
+      return save("waiting for idle");
+    }
     const result=await c.applyNext({
       canApply:async(n,d)=>n==="windows"&&d.asset.endsWith(".ttwin")&&await enabled()&&await windows.canApply(n),
       apply:windows.apply
@@ -49,4 +53,32 @@ export async function automatic({dir,c,windows,discover,offer,enabled,clock=Date
     await save(needsPhone?"waiting for paired phone":"retry pending",{failures:needsPhone?0:failures,retryAt:clock()+(needsPhone?0:Math.min(6*hour,600000*2**(failures-1)))});
     throw e;
   }
+}
+
+// A maintenance window concerns only the TurnTether phone host. An attached
+// Desktop broker is never asked to disconnect. Hours use the PC's local clock.
+export function windowRemaining(settings,now){
+  if(settings===undefined)return 600000;
+  if(settings===false)return 0;
+  const {start,end}=settings??{};
+  if(![start,end].every(x=>Number.isInteger(x)&&x>=0&&x<24)||start===end)return 0;
+  const time=new Date(now),hour=time.getHours();
+  if(start<end?hour<start||hour>=end:hour<start&&hour>=end)return 0;
+  if(hour>=end)time.setDate(time.getDate()+1);
+  time.setHours(end,0,0,0);
+  return Math.max(0,Math.min(600000,time.getTime()-now));
+}
+export async function requestWindow({dir,c,settings,enabled,clock=Date.now}){
+  const remaining=windowRemaining(settings,clock());
+  if(!remaining||!await enabled())return false;
+  const read=async n=>fs.readFile(path.join(dir,n),"utf8").catch(e=>{if(e.code==="ENOENT")return null;throw e;});
+  if(await read("desktop.lock")!==null||await read("disable-watch")!==null)return false;
+  const pid=Number(await read("host.lock"));
+  if(!Number.isSafeInteger(pid)||pid<=0)return false;
+  return (await c.withNext(async next=>{
+    if(next.component!=="windows"||!next.descriptor.asset.endsWith(".ttwin")||!await enabled())return false;
+    const until=clock()+windowRemaining(settings,clock());
+    await atomicJSON(path.join(dir,"maintenance.json"),{pid,until,sha256:next.descriptor.sha256});
+    return true;
+  }))===true;
 }
