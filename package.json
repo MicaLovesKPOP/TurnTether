@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test delivery.test.mjs recovery.test.mjs companion.test.mjs routes.test.mjs live.test.mjs quota.test.mjs release-contract.test.mjs release-security.test.mjs sync.test.mjs update-coordinator.test.mjs release-prepare.test.mjs platform.test.mjs"
+    "test": "node --test delivery.test.mjs recovery.test.mjs companion.test.mjs routes.test.mjs live.test.mjs quota.test.mjs release-contract.test.mjs release-security.test.mjs sync.test.mjs update-coordinator.test.mjs release-prepare.test.mjs platform.test.mjs automatic.test.mjs"
   },
   "dependencies": {
     "ws": "8.23.3"
