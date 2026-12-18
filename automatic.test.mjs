@@ -43,3 +43,53 @@ test("bundle rejects traversal, aliases and unlisted files",()=>{
     assert.throws(()=>splitBundle(Buffer.from("TTWIN2\n"+JSON.stringify([["node.exe",1],[name,1]])+"\nab")),/Unexpected Windows file|Duplicate/);
   }
 });
+
+import {windowRemaining,requestWindow} from "./automatic.mjs";
+import {channel} from "./channel.mjs";
+test("local windows cross midnight and expire at the end of the window",()=>{
+  const at=(h,m=0)=>new Date(2026,1,1,h,m).getTime(),w={start:22,end:5};
+  assert.equal(windowRemaining(w,at(23)),600000);
+  assert.equal(windowRemaining(w,at(4,58)),120000);
+  assert.equal(windowRemaining(w,at(5)),0);
+  assert.equal(windowRemaining({start:9,end:17},at(8)),0);
+  assert.equal(windowRemaining(false,at(3)),0);
+  assert.equal(windowRemaining({start:25,end:26},at(3)),0);
+});
+test("maintenance requires a verified Windows step and defers for Desktop or stop",async t=>{
+  const {options:{dir}}=await fixture(t);
+  const next={component:"windows",descriptor:{asset:"app.ttwin",sha256:"d".repeat(64)}};
+  const request=()=>requestWindow({dir,c:{withNext:cb=>cb(next)},enabled:()=>true});
+  await fs.writeFile(path.join(dir,"host.lock"),"123");
+  for(const n of ["desktop.lock","disable-watch"]){
+    await fs.writeFile(path.join(dir,n),"1");
+    assert.equal(await request(),false);await fs.unlink(path.join(dir,n));
+  }
+  assert.equal(await request(),true);
+  next.component="android";assert.equal(await request(),false);
+});
+test("a read arriving during the quiet check cancels admission closure",async t=>{
+  let now=0,commits=0;
+  const c=channel({handle:async()=>({threads:[]})},{open:JSON.parse,seal:JSON.stringify},{clock:()=>now,tickMs:1e8});
+  t.after(()=>c.close());
+  const check=fn=>c.drainForMaintenance(fn,()=>{commits++;return true;});
+  assert.equal(await check(()=>true),false);
+  now=601000;
+  assert.equal(await check(()=>{c.inbound(JSON.stringify({action:"list",request:"x"}),()=>{});return true;}),false);
+  await c.observe();assert.equal(await check(()=>true),false);
+  now+=601000;
+  assert.equal(await check(()=>false),false);
+  assert.equal(await check(()=>true),true);
+  assert.equal(commits,1);
+});
+test("foreground and unresolved writes prevent maintenance",async t=>{
+  let now=0;
+  const c=channel({handle:async()=>{throw Error("unknown");}},{open:JSON.parse,seal:JSON.stringify},{clock:()=>now,tickMs:1e8});
+  t.after(()=>c.close());
+  const send=async q=>{c.inbound(JSON.stringify(q),()=>{});await c.observe();};
+  now=601000;
+  await send({action:"ping",request:"visible",foreground:true});
+  assert.equal(await c.drainForMaintenance(()=>true,()=>true),false);
+  await send({action:"send",request:"unknown"});
+  now+=601000;
+  assert.equal(await c.drainForMaintenance(()=>true,()=>true),false);
+});
