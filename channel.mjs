@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ClientError } from "./companion.mjs";
+import { LEASE_MS, deltaBetween } from "./sync.mjs";
 
 // One serialized dispatcher for all routes. A response stays on its original link.
 export function channel(app, keys, {budget, fetcher=fetch, clock=Date.now, tickMs=6000} = {}) {
@@ -34,11 +35,26 @@ export function channel(app, keys, {budget, fetcher=fetch, clock=Date.now, tickM
     if (!watch.reply && !budget?.canTake(true)) return;
     if (watch.reply?.closed?.()) { watch = null; return; }
     const v = await app.view(watch.id);
+    if(clock()>watch.until||watch.reply?.closed?.()){watch=null;return;}
     const mark = JSON.stringify(v);
     if (mark !== watch.mark) {
       const completion=watch.status==="inProgress" && v.status && v.status!=="inProgress";
       if (!watch.reply && !completion && (clock()-watch.sentAt<budget.interval() || !budget.canTake()))return;
-      await publish(watch.request, v, watch.reply, completion);
+      const delta=watch.leased && deltaBetween(watch.view,v,watch.revision);
+      if(delta){
+        try{
+          await publish(watch.request,delta,watch.reply,completion);
+          watch.revision++;
+        }catch(e){
+          if(e.message!=="Payload too large")throw e;
+          await publish(watch.request,v,watch.reply,completion);
+          watch.revision=0;
+        }
+      } else {
+        await publish(watch.request,v,watch.reply,completion);
+        watch.revision=0;
+      }
+      watch.view=v;
       watch.mark = mark;
       watch.status=v.status;
       watch.sentAt=clock();
@@ -57,7 +73,12 @@ export function channel(app, keys, {budget, fetcher=fetch, clock=Date.now, tickM
     for (const [key, until] of seen) if (until < clock()) seen.delete(key);
     seen.set(q.request, clock() + 200000);
     if (q.action === "ping") {
-      if (reply) await publish(q.request, {pong:true}, reply);
+      if (reply) {
+        const renewed=!!(watch?.leased && q.renew===watch.request &&
+          clock()<=watch.until && (watch.reply.link??watch.reply)===(reply.link??reply));
+        if(renewed)watch.until=clock()+LEASE_MS;
+        await publish(q.request,{pong:true,leaseVersion:1,renewed},reply);
+      }
       return;
     }
     const mutation=["new","reply","replyDesktop","replyIndependent","send","queue","steer"].includes(q.action);
@@ -79,7 +100,10 @@ export function channel(app, keys, {budget, fetcher=fetch, clock=Date.now, tickM
           id: result.id,
           request: q.request,
           reply,
-          until: clock() + 300000,
+          leased: !!reply && q.leaseVersion===1,
+          until: clock() + (reply && q.leaseVersion===1 ? LEASE_MS : 300000),
+          view:result.accepted?null:result,
+          revision:0,
           mark: result.accepted ? "" : JSON.stringify(result),
           status: result.accepted ? "inProgress" : result.status,
           sentAt: clock(),
