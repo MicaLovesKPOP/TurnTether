@@ -45,4 +45,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test platform.test.mjs update-coordinator.test.mjs
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test platform.test.mjs update-coordinator.test.mjs automatic.test.mjs
+      - name: Parse PowerShell entry points without registering tasks
+        shell: powershell
+        run: |
+          Get-ChildItem -Filter '*.ps1' | ForEach-Object {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$null,[ref]$errors)
+            if ($errors) { throw $errors }
+          }
