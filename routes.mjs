@@ -21,7 +21,7 @@ export function routes(config = {}) {
 
 // A fresh challenge proves the paired host is reachable over this socket.
 // Only encrypted, read-only probes are generated here. Never buffer user sends.
-export function privateSocket(socket, keys, ready, receive, failed, interval = 6000, {renew=()=>null, heartbeat=()=>{}} = {}) {
+export function privateSocket(socket, keys, ready, receive, failed, interval = 6000, {identity=()=>undefined, renew=()=>null, heartbeat=()=>{}} = {}) {
   let challenge, timer, closed = false, verified = false, serial=Promise.resolve();
   function stop() {
     closed = true;
@@ -37,7 +37,7 @@ export function privateSocket(socket, keys, ready, receive, failed, interval = 6
     timer = setTimeout(fail, interval);
     try {
       const lease=renew();
-      const probe = await keys.seal({action:"ping",request:challenge,...(lease?{renew:lease}:{})});
+      const probe = await keys.seal({action:"ping",phone:identity(),request:challenge,...(lease?{renew:lease}:{})});
       if (!closed) socket.send(probe);
     } catch { fail(); }
   }
