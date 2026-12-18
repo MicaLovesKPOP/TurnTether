@@ -11,7 +11,7 @@ const link = await wire("1".repeat(32), 1);
 let sequence = 0, views = 0;
 const test = `
 window.attempts=[];window.writes=0;
-window.Android={saveRoutes:()=>{},cache:data=>window.saved=data,load:()=>"",save:()=>{},publish:async(topic,packet,id)=>{
+window.Android={loadQuota:()=>window.quotaState??null,saveQuota:s=>{window.quotaState=s;return true},saveRoutes:()=>{},cache:data=>window.saved=data,load:()=>"",save:()=>{},publish:async(topic,packet,id)=>{
  const res=await fetch("/mock",{method:"POST",body:packet});
  if(res.status!==200)return window.deliveryFailed(id);
  window.sock.onmessage({data:JSON.stringify({event:"message",message:await res.text()})})
@@ -219,7 +219,7 @@ const server = http.createServer(async (req, res) => {
       );
   if (req.url === "/test.js")
     return res.writeHead(200, { "Content-Type": "text/javascript" }).end(test);
-  if (["/phone.mjs", "/wire.mjs", "/routes.mjs"].includes(req.url))
+  if (["/phone.mjs", "/wire.mjs", "/routes.mjs", "/quota.mjs"].includes(req.url))
     return res
       .writeHead(200, { "Content-Type": "text/javascript" })
       .end(fs.readFileSync(req.url.slice(1)));
