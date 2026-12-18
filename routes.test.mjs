@@ -77,3 +77,51 @@ test("shared pilot requires a single explicit thread and local engine", async ()
   await assert.rejects(broker({url:"ws://example.invalid:8000",token:"f".repeat(64)}));
   await assert.rejects(broker({url:"ws://127.0.0.1:8000",token:""}));
 });
+
+// Exercise the actual encrypted dispatcher and loopback WebSocket together,
+// rather than just the plaintext lease fixture. Time is virtual at the host.
+test("encrypted private watch survives the old deadline and reconnects with a fresh snapshot", {timeout:10000}, async t=>{
+  const {channel}=await import("./channel.mjs");
+  const phone=await wire("3".repeat(32),0), host=await wire("3".repeat(32),1);
+  let now=100000, revision=0, publicCalls=0;
+  const view=()=>({id:"thread",status:"inProgress",messages:[["you","history ".repeat(120)],["codex","revision "+revision]],write:true});
+  const dispatcher=channel({handle:async()=>view(),view:async()=>view()},host,{
+    clock:()=>now,tickMs:1e8,fetcher:async()=>{publicCalls++;throw Error("Unexpected public publication");}
+  });
+  const link=await listen(0,dispatcher.inbound);
+  t.after(async()=>{link.close();await dispatcher.close();});
+  const connect=async()=>{
+    const s=new WebSocket("ws://127.0.0.1:"+link.port);
+    t.after(()=>s.terminate());
+    await once(s,"open");
+    return s;
+  };
+  const send=async(s,body)=>{
+    const incoming=once(s,"message");
+    s.send(await phone.seal(body));
+    return phone.open((await incoming)[0].toString());
+  };
+  let s=await connect();
+  const first=await send(s,{action:"view",request:"watch",leaseVersion:1});
+  assert.deepEqual(first.messages,view().messages);
+  // One virtual session longer than the legacy five-minute window.
+  for(let i=0;i<16;i++){
+    now+=20000;
+    const pong=await send(s,{action:"ping",request:"heartbeat-"+i,renew:"watch"});
+    assert.equal(pong.renewed,true);
+  }
+  revision++;
+  const deltaPromise=once(s,"message");
+  await dispatcher.observe();
+  const delta=await phone.open((await deltaPromise)[0].toString());
+  const {applyDelta,viewPayload}=await import("./sync.mjs");
+  assert.deepEqual(applyDelta(viewPayload(first),0,delta).view,view());
+  s.terminate();
+  s=await connect();
+  const stale=await send(s,{action:"ping",request:"reconnect",renew:"watch"});
+  assert.equal(stale.renewed,false);
+  const fresh=await send(s,{action:"view",request:"fresh",leaseVersion:1});
+  assert.deepEqual(fresh.messages,view().messages);
+  assert.equal(fresh.syncDelta,undefined);
+  assert.equal(publicCalls,0);
+});
