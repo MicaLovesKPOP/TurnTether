@@ -2,7 +2,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {createHash,randomUUID} from "node:crypto";
-import {execFileSync} from "node:child_process";
+import {promisify} from "node:util";
+import {execFile,execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {desktopStamp,desktopPermit,sameDesktop} from "./live-link.mjs";
 import {verifyManifest} from "./release-security.mjs";
@@ -50,7 +51,17 @@ export function windowsHost(dir,key){
   }
   async function select(active,previous,expected){
     const target=await resolve(active);
-    if(!await idle())throw Error("Host, supervisor or desktop lock present");
+    if(!await idle())throw Error("Host or supervisor started");
+    if(expected){
+      // Exercise the verified candidate client and its own runtime before
+      // changing the selector. No broker key or turn data on the command line.
+      if(!target.root)throw Error("Attached Desktop requires a full installation");
+      await promisify(execFile)(path.join(target.root,"node.exe"),["--input-type=module","-e",`
+        import {desktopClient} from "./live-link.mjs";
+        const r=await desktopClient(process.argv[1])({action:"maintenanceStatus"});
+        if(r?.connected!==true||r.session!==process.argv[2]||r.protocol!==Number(process.argv[3]))process.exitCode=1;
+      `,dir,expected.session,String(expected.protocol)],{cwd:target.root,windowsHide:true,timeout:10000});
+    }
     // Reserve the same exclusive lock as host startup during the switch.
     const lock=path.join(dir,"host.lock");
     const handle=await fs.open(lock,"wx",0o600);
