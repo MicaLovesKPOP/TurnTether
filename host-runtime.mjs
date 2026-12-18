@@ -140,6 +140,11 @@ async function run() {
   }
 }
 try {
+  // A selector switch may have finished while the entry module was loading.
+  const selector=path.join(dir,"host-selection.json");
+  const active=fs.existsSync(selector)?JSON.parse(fs.readFileSync(selector,"utf8")).active:null;
+  const expected=active===null?path.dirname(process.argv[1]):path.join(dir,"host-"+active);
+  if(fs.realpathSync(expected)!==fs.realpathSync(import.meta.dirname))throw Error("Host selection changed during launch");
   await run();
 } catch {
   console.error("Host stopped. Check sign-in, pairing and network.");
