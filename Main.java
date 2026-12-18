@@ -110,7 +110,7 @@ public final class Main extends Activity {
             public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
             public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
                 String u=r.getUrl().toString();
-                for(String f:new String[]{"index.html","routes.mjs","wire.mjs","phone.mjs","quota.mjs"}){
+                for(String f:new String[]{"index.html","routes.mjs","wire.mjs","phone.mjs","quota.mjs","sync.mjs"}){
                     if(u.equals(BASE+f))try{
                         return new WebResourceResponse(f.endsWith(".html")?"text/html":"text/javascript","UTF-8",getAssets().open(f));
                     }catch(IOException ignored){}
@@ -121,6 +121,8 @@ public final class Main extends Activity {
         page.addJavascriptInterface(new Bridge(),"Android");
         page.loadUrl(BASE+"index.html");
     }
+    @Override protected void onPause(){super.onPause();if(page!=null)page.evaluateJavascript("window.turnTetherForeground && window.turnTetherForeground(false)",null);}
+    @Override protected void onResume(){super.onResume();if(page!=null)page.evaluateJavascript("window.turnTetherForeground && window.turnTetherForeground(true)",null);}
     public void onBackPressed(){page.evaluateJavascript("window.goBack && window.goBack()",v->{if(!"true".equals(v))moveTaskToBack(true);});}
     protected void onDestroy(){sender.shutdownNow();page.destroy();super.onDestroy();}
 }
