@@ -192,3 +192,10 @@ Run `node --test automatic.test.mjs update-coordinator.test.mjs platform.test.mj
 ### Maintenance and retention checks
 
 Run `node --test automatic.test.mjs companion.test.mjs platform.test.mjs`. Fixtures exercise local clock boundaries, incoming activity during the idle check, foreground pings, uncertain sends, unfinished turns, incomplete queue evidence, supervised relaunch after a failed updater, manual stop and cleanup retention. The Windows-only full-package fixture uses a simulated host lock, requests maintenance and invokes the maintenance command after releasing the lock. The private dispatcher and supervisor use separate fixtures. No live Desktop or production phone participates. Before release, qualify the full timed handoff with a disposable signed installation, including a concurrent incoming request, Android background/resume, an attached broker, explicit stop during staging, low disk space and a successful launch after the switch.
+
+
+### Desktop Live continuity during updates
+
+Run `node --test live.test.mjs platform.test.mjs release-prepare.test.mjs` after installing the locked dependencies. The loopback broker test holds two simulated turns across read-only maintenance probes and verifies the Desktop socket stays open. The Windows-only installation fixture uses a real signed test bundle and a simulated gateway on the encrypted Desktop link. It checks the same broker identity and active turn after switching and reads that turn from the selected client. Additional cases exercise missing capabilities, disconnected and replaced sessions, a mismatched lock and cleanup protection for a broker older than the rollback selection.
+
+For later signed-in qualification, use an authorized disposable test conversation. Confirm no change of broker process, session, engine, thread or turn, no duplicate send, and successful phone reconnect after an idle handoff. Confirm the new broker version on a subsequent natural Desktop launch. No production installation or account is required for CI.
