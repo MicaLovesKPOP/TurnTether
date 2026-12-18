@@ -176,3 +176,10 @@ Second development checkpoint: run `node --test sync.test.mjs update-coordinator
 
 
 GitHub Actions run 50208501909 on 2d5eee37bf1b099fcad3c5d86fce68078b88810a passed 71 source tests (including encrypted loopback watch renewal beyond five virtual minutes and reconnect) and the unsigned regular/Pilot APK packaging checks. The two earlier Android jobs stopped during SDK provisioning, before compilation; the workflow now provisions the exact SDK packages. Physical Android, Windows installation, production signing and route/AdGuard qualification remain open. Run `node --test release-prepare.test.mjs` for offline manifest preparation, unchanged signed asset reuse, tampered previous manifest and compatibility bridge fixtures; these use only ephemeral keys and files.
+
+
+### Platform installer qualification
+
+Run `node --test platform.test.mjs update-coordinator.test.mjs` with Node 24 in a disposable environment. GitHub Actions run 50213759383 passed 77 Linux tests, the Windows subset of 10 and unsigned regular/Pilot APK packaging. The Windows tests exercise real file switching and rollback using generated fixture keys, private directories, synthetic Android inventory and a dummy APK. Additional coverage launches the selected host in pairing mode only, rejects modified source, and launches the restored baseline. No live Codex, pairing or network service is required.
+
+Before release, verify a signed disposable regular-package upgrade with the original signing identity, wrong-signer rejection, Android permission denial, cancellation, foreground loss, actual reconnect and subsequent build reporting. Pilot has a distinct package and must stay excluded from regular offers. Check Windows supervisor races, preserved startup identity, actual idle launch and rollback with authorized disposable installations. Keep physical checks separate from recovery verification.
