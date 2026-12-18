@@ -4,6 +4,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { Runtime } from "./runtime.mjs";
 import { wire } from "./wire.mjs";
+import { hostQuota } from "./host-quota.mjs";
 import { channel } from "./channel.mjs";
 import { companion } from "./companion.mjs";
 import { setTimeout as delay } from "node:timers/promises";
@@ -87,7 +88,7 @@ async function run() {
     shutdown();
   });
   const {combined,desktopClient}=await import("./live-link.mjs");
-  const transport = channel(combined(app,desktopClient(dir)), keys);
+  const transport = channel(combined(app,desktopClient(dir)), keys, {budget:hostQuota(dir)});
   const stopFile=path.join(dir,"stop-"+process.pid);
   const control=setInterval(()=>{
     if(fs.existsSync(stopFile)){
