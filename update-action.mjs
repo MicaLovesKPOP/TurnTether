@@ -40,7 +40,7 @@ const offerAndroid=()=> c.withNext(async next=>{
   return {phase:"awaiting Android approval",until};
 });
 let result;
-  const enabled=async()=>await fs.readFile(path.join(dir,"automatic.enabled"),"utf8").catch(()=>"")==="enabled";
+const enabled=async()=>await fs.readFile(path.join(dir,"automatic.enabled"),"utf8").catch(()=>"")==="enabled";
 if(action==="maintain"){
   const t=await read("maintenance");
   await fs.unlink(path.join(dir,"maintenance.json"));
@@ -51,8 +51,16 @@ if(action==="maintain"){
   });
   if(result.phase==="ready"&&result.plan.order[0]==="android"&&await enabled())await offerAndroid();
 }else if(action==="auto"){
-  if(await enabled())await c.cleanup(windows).catch(()=>console.warn("Maintenance cleanup deferred"));
-  result=await automatic({dir,c,windows,enabled,offer:offerAndroid,
+  if(await enabled()){
+    try{
+      const last=await read("cleanup-status").catch(()=>null);
+      if(!last||last.at>Date.now()||Date.now()-last.at>=86400000){
+        const removed=await c.cleanup(windows);
+        await atomicJSON(path.join(dir,"cleanup-status.json"),{at:Date.now(),...removed});
+      }
+    }catch{console.warn("Maintenance cleanup deferred");}
+  }
+  result=await automatic({dir,c,windows,enabled,offer:offerAndroid,settings:config.maintenance,
     maintenance:()=>requestWindow({dir,c,settings:config.maintenance,enabled}),discover:()=>discoverRelease(pinnedPublicKey,policy)});
 }
 else if(action==="check"||action==="stage"){
