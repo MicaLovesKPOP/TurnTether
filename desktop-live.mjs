@@ -90,9 +90,23 @@ if(fs.existsSync(lock)){
 }
 fs.writeFileSync(lock,String(process.pid),{flag:"wx"});
 try{
+  // Only startup participates in the selector gate. The running engine,
+  // Desktop process and broker never wait for or handle update operations.
+  const gate=path.join(dir,"desktop-switch.lock");
+  for(let n=0;n<60&&fs.existsSync(gate);n++)await delay(50);
+  if(fs.existsSync(gate))throw Error("Windows installation switch pending");
+  const pointer=path.join(dir,"host-selection.json");
+  const selected=fs.existsSync(pointer)?JSON.parse(fs.readFileSync(pointer,"utf8")).active:null;
+  let expected=process.cwd();
+  if(selected){
+    const root=path.join(dir,"host-"+selected);
+    if(fs.existsSync(path.join(root,"desktop-live.mjs")))expected=root;
+  }
+  if(fs.realpathSync(expected)!==fs.realpathSync(import.meta.dirname))throw Error("Desktop selection changed");
   status("Starting Desktop Live");
   await launch();
 }catch{
   status("Live unavailable. Check version, account and running Desktop.");
   process.exitCode=1;
 }finally{fs.rmSync(lock,{force:true});}
+
