@@ -46,7 +46,7 @@ if(action==="maintain"){
   await fs.unlink(path.join(dir,"maintenance.json"));
   result=await c.applyNext({
     canApply:async(n,d)=>n==="windows"&&d.asset.endsWith(".ttwin")&&t.sha256===d.sha256&&
-      t.until>Date.now()&&windowRemaining(config.maintenance,Date.now())>0&&await enabled()&&await windows.canApply(n),
+      t.until>Date.now()&&windowRemaining(config.maintenance,Date.now())>0&&await enabled()&&await windows.canApply(n,d,t.desktop),
     apply:windows.apply
   });
   if(result.phase==="ready"&&result.plan.order[0]==="android"&&await enabled())await offerAndroid();
