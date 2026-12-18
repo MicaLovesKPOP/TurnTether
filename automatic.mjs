@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import fs from "node:fs/promises";
 import path from "node:path";
+import {desktopPermit} from "./live-link.mjs";
 import {atomicJSON} from "./windows-update.mjs";
 const hour=3600000;
 export async function automatic({dir,c,windows,discover,offer,enabled,maintenance,settings,clock=Date.now}){
@@ -41,7 +42,7 @@ export async function automatic({dir,c,windows,discover,offer,enabled,maintenanc
       return save("waiting for idle");
     }
     const result=await c.applyNext({
-      canApply:async(n,d)=>n==="windows"&&d.asset.endsWith(".ttwin")&&await enabled()&&await windows.canApply(n),
+      canApply:async(n,d)=>n==="windows"&&d.asset.endsWith(".ttwin")&&await enabled()&&await windows.canApply(n,d),
       apply:windows.apply
     });
     if(result.blocked)return save("waiting for idle or full bundle");
@@ -73,13 +74,15 @@ export async function requestWindow({dir,c,settings,enabled,clock=Date.now}){
   const remaining=windowRemaining(settings,clock());
   if(!remaining||!await enabled())return false;
   const read=async n=>fs.readFile(path.join(dir,n),"utf8").catch(e=>{if(e.code==="ENOENT")return null;throw e;});
-  if(await read("desktop.lock")!==null||await read("disable-watch")!==null)return false;
+  if(await read("disable-watch")!==null)return false;
   const pid=Number(await read("host.lock"));
   if(!Number.isSafeInteger(pid)||pid<=0)return false;
   return (await c.withNext(async (next,sequence)=>{
     if(next.component!=="windows"||!next.descriptor.asset.endsWith(".ttwin")||!await enabled())return false;
+    let desktop;
+    try{desktop=await desktopPermit(dir,next.descriptor);}catch{return false;}
     const until=clock()+windowRemaining(settings,clock());
-    await atomicJSON(path.join(dir,"maintenance.json"),{pid,sequence,until,sha256:next.descriptor.sha256});
+    await atomicJSON(path.join(dir,"maintenance.json"),{pid,sequence,until,desktop,sha256:next.descriptor.sha256});
     return true;
   }))===true;
 }
