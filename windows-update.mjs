@@ -43,7 +43,14 @@ export function windowsHost(dir,key){
   async function select(active,previous){
     await resolve(active);
     if(!await idle())throw Error("Host, supervisor or desktop lock present");
-    await atomicJSON(pointer,{active,previous});
+    // Reserve the same exclusive lock as host startup during the switch.
+    const lock=path.join(dir,"host.lock");
+    const handle=await fs.open(lock,"wx",0o600);
+    try{
+      await handle.writeFile(String(process.pid));
+      for(const name of ["watch","desktop"])if(await optional(path.join(dir,name+".lock"))!==null)throw Error("Supervisor or desktop started");
+      await atomicJSON(pointer,{active,previous});
+    }finally{await handle.close();await fs.unlink(lock);}
   }
   return {
     active:async()=>resolve((await selections()).active),
