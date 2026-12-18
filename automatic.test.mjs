@@ -58,7 +58,7 @@ test("local windows cross midnight and expire at the end of the window",()=>{
 test("maintenance requires a verified Windows step and defers for Desktop or stop",async t=>{
   const {options:{dir}}=await fixture(t);
   const next={component:"windows",descriptor:{asset:"app.ttwin",sha256:"d".repeat(64)}};
-  const request=()=>requestWindow({dir,c:{withNext:cb=>cb(next)},enabled:()=>true});
+  const request=()=>requestWindow({dir,c:{withNext:cb=>cb(next,1)},enabled:()=>true});
   await fs.writeFile(path.join(dir,"host.lock"),"123");
   for(const n of ["desktop.lock","disable-watch"]){
     await fs.writeFile(path.join(dir,n),"1");
@@ -92,4 +92,12 @@ test("foreground and unresolved writes prevent maintenance",async t=>{
   await send({action:"send",request:"unknown"});
   now+=601000;
   assert.equal(await c.drainForMaintenance(()=>true,()=>true),false);
+});
+test("an explicit local window also defers automatic switching on a stopped PC host",async t=>{
+  const {options,state,run}=await fixture(t);
+  state.now=new Date(2026,1,1,15).getTime();state.idle=true;
+  options.settings={start:1,end:5};
+  assert.equal((await run()).phase,"outside maintenance window");
+  assert.equal(state.installs,0);
+  state.now=new Date(2026,1,2,2).getTime();await run();assert.equal(state.installs,1);
 });
