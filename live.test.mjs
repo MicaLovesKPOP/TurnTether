@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import {broker} from "./broker.mjs";
-import {combined,desktopClient,publishDesktop} from "./live-link.mjs";
+import {combined,desktopClient,publishDesktop,desktopPermit} from "./live-link.mjs";
 
 test("Desktop Live isolates simultaneous turns, checks account, survives phone reconnect and revokes on close",async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),"tt-live-"));
@@ -42,6 +42,15 @@ test("Desktop Live isolates simultaneous turns, checks account, survives phone r
   }
   await send("initialize");
   for(const id of ids)await send("turn/start",id);
+  fs.writeFileSync(path.join(dir,"desktop.lock"),String(process.pid));
+  const before=gateway.active().slice();
+  assert.equal(before.length,2);
+  const target={asset:"release.ttwin",desktopProtocols:[1]};
+  const stamp=await desktopPermit(dir,target);
+  assert.deepEqual(await desktopPermit(dir,target),stamp);
+  assert.deepEqual(gateway.active(),before);
+  assert.equal(peer.readyState,WebSocket.OPEN);
+  assert.deepEqual(actions,[]);
   const phone=()=>combined({handle:async()=>({threads:ids.map(id=>({id}))})},desktopClient(dir));
   const first=phone();
   assert.equal((await first.handle({action:"list"})).threads.filter(t=>t.live).length,2);

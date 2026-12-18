@@ -165,3 +165,64 @@ On 17 December 2026, a test harness extracted the signed APK’s HTML and JavaSc
 - A fresh process matched the client request ID to exactly one saved user message in each test, verified the completed answer and found an empty queue.
 
 These checks cover the packaged interface and signed-in routing. Android WebView, the native Android bridge and physical networks still need testing together. Run `npm test` and `node ui-check.mjs "<path-to-Edge>"` for regression coverage without a signed-in send.
+
+
+## TT-DIST-01 / TT-NET-01 source qualification
+
+Run `node --test quota.test.mjs release-contract.test.mjs release-security.test.mjs` for the deterministic public-quota and update-ordering fixtures. These tests use no public relay, updater downloads, account or Desktop instance. See [distribution plan](distribution.md) for what remains unqualified.
+
+
+Second development checkpoint: run `node --test sync.test.mjs update-coordinator.test.mjs` for accelerated private lease, revision mismatch, old-client fallback, signed discovery, interrupted staging, tamper rejection and journaled fixture activation. Run `bash build-check.sh` with SDK 36/JDK 21 for regular/Pilot unsigned packaging (no signing keys or Android device required). Do not use the CLI against an actual installation until the owner has provisioned signed releases and independently verified inventory.
+
+
+GitHub Actions run 50208501909 on 2d5eee37bf1b099fcad3c5d86fce68078b88810a passed 71 source tests (including encrypted loopback watch renewal beyond five virtual minutes and reconnect) and the unsigned regular/Pilot APK packaging checks. The two earlier Android jobs stopped during SDK provisioning, before compilation; the workflow now provisions the exact SDK packages. Physical Android, Windows installation, production signing and route/AdGuard qualification remain open. Run `node --test release-prepare.test.mjs` for offline manifest preparation, unchanged signed asset reuse, tampered previous manifest and compatibility bridge fixtures; these use only ephemeral keys and files.
+
+
+### Platform installer qualification
+
+Run `node --test platform.test.mjs update-coordinator.test.mjs` with Node 24 in a disposable environment. GitHub Actions run 50213759383 passed 77 Linux tests, the Windows subset of 10 and unsigned regular/Pilot APK packaging. The Windows tests exercise real file switching and rollback using generated fixture keys, private directories, synthetic Android inventory and a dummy APK. Additional coverage launches the selected host in pairing mode only, rejects modified source, and launches the restored baseline. No live Codex, pairing or network service is required.
+
+Before release, verify a signed disposable regular-package upgrade with the original signing identity, wrong-signer rejection, Android permission denial, cancellation, foreground loss, actual reconnect and subsequent build reporting. Pilot has a distinct package and must stay excluded from regular offers. Check Windows supervisor races, preserved startup identity, actual idle launch and rollback with authorized disposable installations. Keep physical checks separate from recovery verification.
+
+### Scheduled Windows updater
+
+Run `node --test automatic.test.mjs update-coordinator.test.mjs platform.test.mjs` after a clean dependency install. The Windows-only fixture builds a full package from the CI runner's Node executable and locked ws installation. The license input is a placeholder for this ephemeral test only. Never distribute fixture bundles. Verify a busy supervisor defers the switch, the following idle cycle selects the complete payload, the paired app receives its offer, modified dependency bytes block launch, and rollback restores the baseline. The scheduler tests use an injected clock and synthetic releases. The workflow parses PowerShell without registering a task. Live scheduling, launch through Windows shortcuts, private-route availability and production release signing require separate qualification.
+
+
+### Maintenance and retention checks
+
+Run `node --test automatic.test.mjs companion.test.mjs platform.test.mjs`. Fixtures exercise local clock boundaries, incoming activity during the idle check, foreground pings, uncertain sends, unfinished turns, incomplete queue evidence, supervised relaunch after a failed updater, manual stop and cleanup retention. The Windows-only full-package fixture uses a simulated host lock, requests maintenance and invokes the maintenance command after releasing the lock. The private dispatcher and supervisor use separate fixtures. No live Desktop or production phone participates. Before release, extend the timed Windows check below with a concurrent incoming request, physical Android background and resume, explicit stop during staging and low disk space.
+
+
+### Desktop Live continuity during updates
+
+Run `node --test live.test.mjs platform.test.mjs release-prepare.test.mjs` after installing the locked dependencies. The loopback broker test holds two simulated turns across read-only maintenance probes and verifies the Desktop socket stays open. The Windows-only installation fixture uses a real signed test bundle and a simulated gateway on the encrypted Desktop link. It checks the same broker identity and active turn after switching and reads that turn from the selected client. Additional cases exercise missing capabilities, disconnected and replaced sessions, a mismatched lock and cleanup protection for a broker older than the rollback selection.
+
+For signed-in qualification, use an authorized disposable test conversation. Confirm no change of broker process, session, engine, thread or turn, no duplicate send, and successful phone reconnect after an idle handoff. Confirm the new broker version on a subsequent natural Desktop launch. No production installation or account is required for CI.
+
+### Signed-in Windows update qualification, 18 December 2026
+
+Tested commit `418e0146e70670f1bf8d5002f5eeae42cd8f63cc` on Windows with Desktop 26.1212.5555.0, Node 24.19.0 and ws 8.23.3. The 27 tests in `automatic.test.mjs`, `live.test.mjs`, `platform.test.mjs` and `release-prepare.test.mjs` passed. The separate live check used a dedicated conversation, a real signed-in bundled engine, a disposable Windows Desktop window on a private desktop and the production TurnTether broker and encrypted bridge. A restricted adapter allowed only the test thread and fixed inputs. The ordinary Desktop profile stayed open.
+
+A local feed supplied GitHub-shaped responses and an ephemeral Ed25519 signature. The automatic action verified and staged a 57-file, 93,316,630-byte Windows bundle outside the configured maintenance hours. Both the bootstrap and test build 2 used the source above. Android inventory stayed at 0.6.3 build 11, with the relay absent. The supervised host used encrypted loopback only. No clock acceleration or scheduled task was used.
+
+- In the first pass, the updater requested maintenance at 570.8 seconds and the original host was still serving at 598.6 seconds. The host released its lock before the Desktop start acknowledgement. The turn was active at the selector switch and completed, but that ordering failed the stricter overlap assertion. A separate read verified the saved IDs and empty queue. A disposable rollback blocked automatic reinstallation until explicit review.
+- In the repeat, a different Desktop composer submission was confirmed live before requesting maintenance. The host released its lock at 609.3 seconds, 1.1 seconds after the start acknowledgement. The broker identity, connection, signed-in engine, thread and turn stayed continuous. The same supervisor launched the selected bundled executable. From the old host lock disappearing to the new host reporting connected took about 4.5 seconds, sampled every 75 ms. Both a new private connection and the selected client read the same active turn.
+- A background test peer using `privateSocket` authenticated three heartbeats, lost its connection and reauthenticated after 8.0 seconds with a four-second retry interval. It received a full snapshot of the active turn. The 16.8-second turn completed once with the final marker visible in Desktop and on the phone protocol. The journal reached `complete` and the next automatic action reported `current`.
+- A fresh disposable Desktop launched using the selected Node executable and broker, resumed the same thread, displayed its final marker and required no extra send. An independent signed-in read found exactly three completed turns (setup and two distinct test submissions), all three expected client IDs, no additional history page and an empty queue. The original Desktop processes remained running. The lab removed its temporary installation and closed its listener.
+
+This qualifies the timed Windows handoff in isolation. The test invoked the automatic action directly, used a local release feed and exercised the phone protocol with a test client. It did not register a task, use the normal Desktop launcher, publish a release or install an APK. See the follow-up below for the scheduler, launcher and public release checks.
+
+### Scheduled updates and GitHub distribution, 18 December 2026
+
+A follow-up on `b6535ff32050fb81fff486693536b98dee4e7ffe` used an owner-only temporary installation, a disposable Ed25519 key and a staged Windows test package. The 30 release contract, release security, release preparation, coordinator, sync and route tests passed on Windows.
+
+**Task Scheduler.** The standard enable command registered a limited interactive task with a hidden launcher, ten-minute repetition and duplicate runs suppressed. Its first timer fired without a manual start, returned 0 and switched from the bootstrap to build 2. The journal reached `complete` and the updater reported `current`. Cleanup status was present. A second registration used the selected build and the real release endpoint. That timer returned 1 and recorded `retry pending` because no published preview had the required signed manifest. An immediate extra trigger respected the ten-minute backoff. The selection stayed intact. The disable path removed both temporary registrations and their opt-in flags. This tested the timers and an additional trigger, without waiting for a second ten-minute repetition or signing out.
+
+**Distribution.** All four published previews from 0.6.0 through 0.6.3 passed APK signature verification with one consistent certificate matching the local preview. Both checksums matched in every release. The latest APK matched the local build byte for byte. Its release ZIP contains the identical APK. The separate GitHub tag archive matched all 53 files in the download against commit `c1387dd4bee99bfac586d79c2a7509993f9133f0`. All five embedded APK assets matched the tag after line-ending normalization. This does not establish a reproducible build of the compiled Android code.
+
+The updater followed GitHub's HTTPS release-asset redirects for the latest APK and ZIP, verified the downloaded files and rejected incorrect hashes. The selected Node 24.19.0 x64 executable matched the official digest and had a valid OpenJS Foundation signature. The installed and bundled ws 8.23.3 files matched all 19 files from the npm archive checked against the lockfile's SHA-512 digest.
+
+**Release blockers.** None of the four published releases supplied a signed TurnTether manifest or a Windows bundle. The existing APK signature alone cannot establish update trust. Use an independently pinned owner release key and a reviewed, signed release to qualify positive discovery. The published 0.6.3 preview lacks Android package installation permission. The PR still declares Android version code 11, identical to that published build. Allocate a higher code for the updater-capable bootstrap and another higher one for the subsequent in-app upgrade. Preserve the existing APK signer.
+
+**Startup and phone.** Both the manual PowerShell launcher and its login mode recognized an already-running Desktop, preserved the existing processes and test host, and created no second broker. The manual path returned 1 and login mode returned 0 as designed. A normal cold start and an actual login still need a quiet opportunity. No physical Android device was available for this check. Use a separate test installation for background, reconnect and resume before testing a regular signed update. No production key, release, network configuration or startup shortcut changed.

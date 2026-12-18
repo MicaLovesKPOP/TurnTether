@@ -133,10 +133,14 @@ export class Runtime extends EventEmitter {
     this.#child.kill("SIGKILL");
     await this.#exit;
   }
-  async close() {
+  async close({maintenance=false}={}) {
     if (this.dead) return;
     this.#closing = true;
     this.#child.stdin.end();
+    if(maintenance){
+      if(await this.#exit!==0)throw Error("Unclean maintenance shutdown");
+      return;
+    }
     const controller = new AbortController();
     try {
       const code = await Promise.race([

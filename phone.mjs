@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { routes, privateSocket } from "./routes.mjs";
+import { quota, PUBLIC_BUDGET } from "./quota.mjs";
+import { applyDelta, viewPayload } from "./sync.mjs";
 import { wire } from "./wire.mjs";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
@@ -105,10 +107,19 @@ function uncertain() {
 }
 let config = JSON.parse(Android.routes?.() || "{}");
 let candidates = routes(config), selected = 0, detach;
-function transmit(packet, token) {
+let leaseVersion=0, syncBase=null, syncRevision=0, leaseRequested=null;
+let appForeground=true;
+const visible=()=>appForeground&&!document.hidden;
+const publicBudget=quota({limit:PUBLIC_BUDGET.phone,reserve:20,
+  read:()=>Android.loadQuota?.() ?? null,
+  write:data=>Android.saveQuota?.(data) ?? false});
+function transmit(packet, token, critical=false) {
   if (!online || ws?.readyState !== 1) return window.deliveryFailed(token);
   if (candidates[selected].url) ws.send(packet);
-  else Android.publish(channel.send, packet, token);
+  else {
+    if (!publicBudget.take(critical)) return window.deliveryFailed(token, 429);
+    Android.publish(channel.send, packet, token);
+  }
 }
 for (const up of document.querySelectorAll("#privateRoutes button")) {
   up.onclick = () => {
@@ -142,7 +153,7 @@ $("#applyRoutes").onclick = () => {
 let readRetries = 0;
 function readFailure() {
   waiting = false;
-  if (channel && !pending && !document.hidden && readRetries++ === 0) connect((selected + 1) % candidates.length);
+  if (channel && !pending && visible() && readRetries++ === 0) connect((selected + 1) % candidates.length);
   else show("No reply · check the PC host and refresh");
 }
 async function call(action, args = {}) {
@@ -160,6 +171,7 @@ async function call(action, args = {}) {
   pending = write;
   waiting = true;
   request = crypto.randomUUID();
+  syncBase=null; syncRevision=0;
   sequence = -1;
   clearTimeout(timeout);
   const token = request, connection = ws;
@@ -172,13 +184,13 @@ async function call(action, args = {}) {
   }
   show(action==="replyCheck" ? "Checking reply destination…" : write ? "Sending…" : cache.size ? "Cached · updating…" : "Loading…");
   try {
-    const packet = await channel.seal({ action, request, receipts:write, ...args });
+    const packet = await channel.seal({ action, request, receipts:write, ...args, ...(leaseVersion===1 && candidates[selected].url?{leaseVersion:1}:{}) });
     if (request !== token || ws !== connection) return;
     timeout = setTimeout(() => {
       if (write) uncertain();
       else readFailure();
     }, 20000);
-    transmit(packet, token);
+    transmit(packet, token, write);
   } catch {
     clearTimeout(timeout);
     pending = false;
@@ -186,10 +198,16 @@ async function call(action, args = {}) {
     receipt("Could not send. Try a shorter message.",true);
   }
 }
-window.deliveryFailed = (id, statusCode) => {
+window.deliveryFailed = (id, statusCode, retryAfter) => {
+  if (statusCode === 429 && retryAfter !== undefined) publicBudget.coolDown(retryAfter);
+  if (statusCode === 429 && id === olderToken) {
+    clearTimeout(olderTimer);olderToken=null;
+    show("Public relay paused · Earlier messages remain cached");return;
+  }
   if (id === request) {
     clearTimeout(timeout);
     if (pending) uncertain();
+    else if(statusCode===429) waiting=false;
     else readFailure();
     if (statusCode === 429) show("ntfy rate limit reached. Try a private route or wait before refreshing.");
   }
@@ -243,6 +261,7 @@ function cancelRead() {
   olderToken = null;
   queuedOlder = false;
   request = null;
+  syncBase=null; syncRevision=0;
   dirty = false;
   waiting = false;
 }
@@ -699,6 +718,8 @@ function connect(index = 0) {
     queuedOlder = true;
   }
   selected = index;
+  $("#upgrade").hidden=true;
+  leaseVersion=0;syncBase=null;syncRevision=0;leaseRequested=null;
   const route = candidates[index];
   detach?.();
   detach = null;
@@ -721,13 +742,14 @@ function connect(index = 0) {
     sock?.close();
     $("#route").textContent = "Offline · Connections";
     const next = (index + 1) % candidates.length;
-    retry = setTimeout(() => connect(next), next ? 100 : 4000);
+    if(visible())retry = setTimeout(() => connect(next), next ? 100 : 4000);
   }
   try {
     sock = ws = new WebSocket(route.url || "wss://ntfy.sh/" + channel.receive + "/ws");
   } catch { sock = null; failed(); return; }
-  function ready() {
+  function ready(probe) {
     if (sock !== ws) return;
+    leaseVersion=probe?.leaseVersion===1?1:0;
     online = true;
     lastFrame = Date.now();
     $("#route").textContent = route.label + " · Connections";
@@ -753,6 +775,19 @@ function connect(index = 0) {
     }
     if (v.request !== request || v.sequence <= sequence) return;
     sequence = v.sequence;
+    if(v.syncDelta){
+      try{
+        const changed=applyDelta(syncBase,syncRevision,v);
+        syncBase=changed.view;syncRevision=changed.revision;
+        v={...changed.view,sequence:v.sequence,request:v.request};
+      }catch{
+        syncBase=null;syncRevision=0;
+        if(!pending)refresh(); // read-only resnapshot, never resend a mutation
+        return;
+      }
+    } else if(v.id && Array.isArray(v.messages) && !v.error){
+      syncBase=viewPayload(v);syncRevision=0;
+    }
     if(v.received){
       if(pending)receipt("PC received your message · Waiting for Codex…");
       return;
@@ -769,7 +804,29 @@ function connect(index = 0) {
     render(v);
   }
   if (route.url) {
-    detach = privateSocket(sock, channel, ready, receive, failed);
+    detach = privateSocket(sock, channel, ready, receive, failed, 6000, {
+      foreground:visible,
+      identity:()=>JSON.parse(Android.identity?.()||"null"),
+      renew:()=>{
+        leaseRequested=leaseVersion===1&&visible()&&!pending&&!waiting&&current?.id&&syncBase?.id===current.id?request:null;
+        return leaseRequested;
+      },
+      heartbeat:probe=>{
+        const offer=probe.upgrade,button=$("#upgrade");
+        button.hidden=!offer||!Android.update||offer.until<=Date.now();
+        if(!button.hidden){
+          button.textContent="Update TurnTether to "+offer.version;
+          button.onclick=()=>{
+            if(sock!==ws||!online||pending||waiting||offer.until<=Date.now())return show("Wait for a private connection and finish pending requests.");
+            Android.update(JSON.stringify(offer));
+          };
+        }
+        lastFrame=Date.now();
+        if(leaseVersion===1&&visible()&&!pending&&!waiting&&current?.id&&
+          ((!syncBase) || (leaseRequested&&leaseRequested===request&&!probe.renewed)))refresh();
+        leaseRequested=null;
+      }
+    });
     return;
   }
   const opening = setTimeout(failed, 10000);
@@ -865,21 +922,31 @@ window.goBack = () => {
   return false;
 };
 function resume() {
-  if (document.hidden || !channel || pending) return;
+  if (!visible() || !channel || pending) return;
   if (!online || selected > 0 || ws?.readyState !== 1 || Date.now() - lastFrame > 45000)
     connect();
   else if (Date.now() - last > 15000 && !waiting) refresh();
 }
+window.turnTetherForeground=active=>{
+  appForeground=!!active;
+  if(active)resume();
+  else {
+    clearTimeout(retry);
+    remember();
+    persist();
+  }
+};
 document.addEventListener("visibilitychange", resume);
 window.addEventListener("online", resume);
 setInterval(() => {
-  if (!document.hidden && channel && !pending && !candidates[selected]?.url && Date.now() - lastFrame > 85000)
+  if (visible() && channel && !pending && !candidates[selected]?.url && Date.now() - lastFrame > 85000)
     connect();
 }, 10000);
 setInterval(() => {
   if (
     current?.id &&
     !current.offset &&
+    leaseVersion!==1 &&
     Date.now() - last > 300000 &&
     status.textContent.endsWith("watching")
   )

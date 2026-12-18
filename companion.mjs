@@ -413,5 +413,14 @@ export function companion(host, dir, liveTurn = () => false, shared = false, des
     }
     return { accepted: true, id: target };
   }
-  return { handle, view };
+  async function maintenanceIdle(){
+    for(const id of owned){
+      const [last]=await history(id);
+      if(!last||!["completed","failed","interrupted"].includes(last.status))return false;
+      const q=await rpc("thread/queue/list",{threadId:id,limit:1});
+      if(!Array.isArray(q.data)||q.data.length||q.nextCursor)return false;
+    }
+    return true;
+  }
+  return { handle, view, maintenanceIdle };
 }

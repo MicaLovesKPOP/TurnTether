@@ -280,3 +280,16 @@ test("Desktop controls require a confirmed start and expire with the peer",async
   shared.close();
   await assert.rejects(view());
 });
+
+test("maintenance waits for owned turns and complete queue evidence",async t=>{
+  const {api,latest,host}=setup(t);
+  await api.handle({action:"new",request:randomUUID(),text:"test"});
+  assert.equal(await api.maintenanceIdle(),false);
+  latest.status="completed";
+  assert.equal(await api.maintenanceIdle(),true);
+  const call=host.call;
+  for(const q of [{data:[{}]},{data:[],nextCursor:"more"},{}]){
+    host.call=(m,p)=>m==="thread/queue/list"?q:call(m,p);
+    assert.equal(await api.maintenanceIdle(),false);
+  }
+});

@@ -77,7 +77,7 @@ See [connection order](android.md#connection-order) for configuration and [trans
 
 | Capability | Today and intended behavior |
 | --- | --- |
-| Install and update | **Today** · Signed APK with matching source and setup guide. **Planned** · Guided upgrades. |
+| Install and update | **Today** · Signed APK with matching source and setup guide. **Planned** · Unified product releases, selective component updates, coordinated tandem upgrades and rollback. **Development branch** · Offline release manifest preparation, signed asset discovery, staging and compatibility journal; opt-in scheduled checks, verified downloads, graceful maintenance windows with compatible attached Desktop Live sessions, automatic installation and download cleanup, manual rollback, private Android inventory and native install consent implemented. Live installation and schedule qualification remain pending. See [distribution and connectivity workstreams](distribution.md). |
 | Start and stop | **Today** · One-click Desktop Live, optional login shortcut and separate phone stop command. **Planned** · PC status panel. |
 | Recover after failure | **Today** · Bounded phone-host restarts from the launcher. **Planned** · Restore Desktop subscriptions and reconcile delivery after an engine crash. |
 | Handle Desktop changes | **Today** · Pinned Windows package with ordinary launch fallback. **Planned** · Qualify additional versions. |
