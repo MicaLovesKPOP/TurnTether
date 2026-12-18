@@ -11,6 +11,7 @@ import { ClientError } from "./companion.mjs";
 // of phone host restarts. Never accept a raw app-server method over this link.
 export async function publishDesktop(dir, gateway) {
   const file=path.join(dir,"live.json");
+  const session=randomUUID(),root=import.meta.dirname,protocol=1;
   const secret=randomBytes(16).toString("hex");
   const keys=await wire(secret,1);
   const server=http.createServer(async(req,res)=>{
@@ -24,7 +25,9 @@ export async function publishDesktop(dir, gateway) {
       const {nonce,q}=await keys.open(body);
       let data;
       try {
-        data=q.action==="status"
+        data=q.action==="maintenanceStatus"
+        ? {session,root,protocol,pid:process.pid,connected:gateway.connected()}
+        : q.action==="status"
         ? {connected:gateway.connected(),ids:gateway.active()}
           : await gateway.handle(q);
       } catch(e) {
@@ -37,7 +40,7 @@ export async function publishDesktop(dir, gateway) {
   server.requestTimeout=15000;
   server.listen(0,"127.0.0.1");
   await once(server,"listening");
-  const descriptor=JSON.stringify({port:server.address().port,secret,pid:process.pid});
+  const descriptor=JSON.stringify({port:server.address().port,secret,pid:process.pid,session,root,protocol});
   try {
     fs.writeFileSync(file+".tmp",descriptor,{mode:0o600});
     fs.renameSync(file+".tmp",file);
@@ -63,6 +66,37 @@ export function desktopClient(dir){
     if(result.data?.rejection)throw new ClientError(result.data.rejection);
     return result.data;
   };
+}
+
+// This read-only probe never enumerates, resumes or changes a conversation.
+// null means standalone. An inconsistent descriptor always fails closed.
+export function desktopStamp(dir){
+  const lock=path.join(dir,"desktop.lock"),file=path.join(dir,"live.json");
+  if(!fs.existsSync(lock)&&!fs.existsSync(file))return null;
+  const pid=fs.readFileSync(lock,"utf8");
+  const d=JSON.parse(fs.readFileSync(file,"utf8"));
+  if(!Number.isSafeInteger(d.pid)||d.pid<1||String(d.pid)!==pid||
+    !/^[a-f0-9-]{36}$/.test(d.session)||!path.isAbsolute(d.root)||d.protocol!==1)
+    throw Error("Unknown Desktop attachment");
+  return {pid:d.pid,session:d.session,root:d.root,protocol:d.protocol};
+}
+export function sameDesktop(a,b){
+  return a===null?b===null:!!a&&!!b&&a.pid===b.pid&&a.session===b.session&&a.protocol===b.protocol&&a.root===b.root;
+}
+export async function desktopPermit(dir,descriptor){
+  const expected=desktopStamp(dir);
+  if(!expected)return null;
+  if(!descriptor?.asset?.endsWith(".ttwin")||!descriptor.desktopProtocols?.includes(expected.protocol))
+    throw Error("Desktop bridge compatibility missing");
+  return probeDesktop(dir,expected);
+}
+export async function probeDesktop(dir,expected){
+  if(!sameDesktop(expected,desktopStamp(dir)))throw Error("Desktop session replaced");
+  if(!expected)return null;
+  const actual=await desktopClient(dir)({action:"maintenanceStatus"});
+  if(actual.connected!==true||!sameDesktop(expected,actual)||!sameDesktop(expected,desktopStamp(dir)))
+    throw Error("Desktop attachment changed");
+  return expected;
 }
 
 export function combined(app,call){
