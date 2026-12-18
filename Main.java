@@ -53,6 +53,12 @@ public final class Main extends Activity {
         @JavascriptInterface public void cache(String data){
             if(data.length()<2000000)getSharedPreferences("private",0).edit().putString("history",data).apply();
         }
+        @JavascriptInterface public String loadQuota(){
+            return getSharedPreferences("private",0).getString("publicQuota",null);
+        }
+        @JavascriptInterface public boolean saveQuota(String data){
+            return data.length()<8192 && getSharedPreferences("private",0).edit().putString("publicQuota",data).commit();
+        }
         @JavascriptInterface public void publish(String topic,String packet,String id){
             if(!topic.matches("tt1-[0-9a-f]{40}")||!packet.matches("[A-Za-z0-9+/=]{1,4000}")||!id.matches("[0-9a-f-]{36}"))return;
             sender.execute(()->{
@@ -70,8 +76,10 @@ public final class Main extends Activity {
                     c.setFixedLengthStreamingMode(packet.length());
                     try(OutputStream out=c.getOutputStream()){out.write(packet.getBytes("US-ASCII"));}
                     int status=c.getResponseCode();
+                    String retry=c.getHeaderField("Retry-After");
+                    String retryJson=org.json.JSONObject.quote(retry==null?"":retry);
                     if(status!=200)runOnUiThread(()->{
-                        if(!isDestroyed())page.evaluateJavascript("window.deliveryFailed('"+id+"',"+status+")",null);
+                        if(!isDestroyed())page.evaluateJavascript("window.deliveryFailed('"+id+"',"+status+(status==429?","+retryJson:"")+")",null);
                     });
                 }catch(Exception e){
                     runOnUiThread(()->{if(!isDestroyed())page.evaluateJavascript("window.deliveryFailed('"+id+"')",null);});
@@ -102,7 +110,7 @@ public final class Main extends Activity {
             public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){return true;}
             public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
                 String u=r.getUrl().toString();
-                for(String f:new String[]{"index.html","routes.mjs","wire.mjs","phone.mjs"}){
+                for(String f:new String[]{"index.html","routes.mjs","wire.mjs","phone.mjs","quota.mjs"}){
                     if(u.equals(BASE+f))try{
                         return new WebResourceResponse(f.endsWith(".html")?"text/html":"text/javascript","UTF-8",getAssets().open(f));
                     }catch(IOException ignored){}
