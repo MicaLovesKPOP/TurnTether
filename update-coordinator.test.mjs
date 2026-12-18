@@ -65,7 +65,7 @@ test("tampered or interrupted staging cannot advance and resumes without re-down
   assert.equal((await c.status()).phase,"staging");
   assert.equal((await c.next()).next,undefined);
   f.files.set(target,good);
-  const before=f.downloads();await c.stage(f.bytes,f.signature);
+  const before=f.downloads();await (await f.make()).resume();
   assert.equal(f.downloads()-before,1);
   const {next}=await c.next();
   await fs.writeFile(next.file,"wrong");
@@ -104,4 +104,25 @@ test("discovery filters channels and verifies signed assets instead of trusting 
   const discovered=await discoverRelease(f.pinnedPublicKey,{channel:"preview",fetcher});
   assert.equal(discovered.tag,"v0.7.0-preview");
   await assert.rejects(discoverRelease(f.pinnedPublicKey,{channel:"stable",fetcher}));
+});
+test("automatic discovery downloads signed artifacts and resumes a failed download",async t=>{
+  const {automatic}=await import("./automatic.mjs");
+  const f=await fixture(t),c=await f.make();
+  const url=assetURL("v0.7.0-preview","android.zip"),good=f.files.get(url);
+  let discovery=0,now=1e9;
+  const options={dir:f.dir,clock:()=>now,c,enabled:()=>true,windows:{canApply:()=>false},
+    discover:()=>discoverRelease(f.pinnedPublicKey,{channel:"preview",fetcher:async u=>{
+      if(!u.startsWith("https://api.github.com/"))return f.fetcher(u);
+      discovery++;return Response.json([{draft:false,tag_name:"v0.7.0-preview"}]);
+    }})};
+  f.files.delete(url);
+  await assert.rejects(automatic(options));
+  assert.equal((await c.status()).phase,"staging");
+  const before=f.downloads();
+  f.files.set(url,good);
+  now+=600001;
+  assert.equal((await automatic(options)).phase,"waiting for idle");
+  assert.equal(discovery,1);
+  assert.equal(f.downloads()-before,1);
+  assert.equal((await c.next()).next.component,"windows");
 });
