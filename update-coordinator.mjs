@@ -69,6 +69,15 @@ export async function coordinator(dir,{pinnedPublicKey,readInstalled,channel="st
     }
     return {phase:s.phase,sequence:s.sequence,productVersion:m.productVersion,plan:p};
   }
+  const withNext=callback=>exclusive(async()=>{
+      const i=await inspect();if(i.phase!=="ready"||i.plan.status!=="ready")return i;
+      const s=await saved(),m=await load(s);
+      // Verify every pending artifact before allowing even the first activation.
+      for(const n of i.plan.components)await staged(s,m,n);
+      const component=i.plan.order[0],file=await staged(s,m,component);
+      const next={component,file,descriptor:m.components[component]};
+      return callback?callback(next):{...i,next};
+  });
   return {
     status:()=>exclusive(inspect),
     stage:(bytes,signature)=>exclusive(async()=>{
@@ -91,13 +100,13 @@ export async function coordinator(dir,{pinnedPublicKey,readInstalled,channel="st
       await atomic(journal,JSON.stringify(s));
       return {phase:s.phase,plan:p};
     }),
-    next:()=>exclusive(async()=>{
-      const i=await inspect();if(i.phase!=="ready"||i.plan.status!=="ready")return i;
-      const s=await saved(),m=await load(s);
-      // Verify every pending artifact before allowing even the first activation.
-      for(const n of i.plan.components)await staged(s,m,n);
-      const component=i.plan.order[0],file=await staged(s,m,component);
-      return {...i,next:{component,file,descriptor:m.components[component]}};
+    next:()=>withNext(),
+    withNext,
+    rollback:fn=>exclusive(async()=>{
+      const s=await saved();if(!s)throw Error("No update journal");
+      await load(s);
+      await atomic(journal,JSON.stringify({...s,phase:"uncertain",step:null}));
+      await fn();return inspect();
     }),
     applyNext:adapter=>exclusive(async()=>{
       const i=await inspect();
