@@ -88,19 +88,19 @@ async function run() {
     if (!intentional && !stop) process.exitCode = 1;
     shutdown();
   });
-  const {combined,desktopClient}=await import("./live-link.mjs");
+  const {combined,desktopClient,desktopStamp,sameDesktop,probeDesktop}=await import("./live-link.mjs");
   const transport = channel(combined(app,desktopClient(dir)), keys, {budget:hostQuota(dir),updates:peerUpdates(dir)});
   const stopFile=path.join(dir,"stop-"+process.pid);
   const ticket=path.join(dir,"maintenance.json");
   let checking=false,lastCheck=0;
   function eligible(){
     if(stop||process.env.TT_MANAGED_HOST!=="1"||!fs.existsSync(ticket)||
-       fs.existsSync(stopFile)||fs.existsSync(path.join(dir,"desktop.lock"))||
+       fs.existsSync(stopFile)||
        fs.existsSync(path.join(dir,"disable-watch")))return false;
     try{
       const t=JSON.parse(fs.readFileSync(ticket,"utf8"));
       const journal=JSON.parse(fs.readFileSync(path.join(dir,"updates","journal.json"),"utf8"));
-      return journal.phase==="ready"&&journal.sequence===t.sequence&&t.pid===process.pid&&t.until>Date.now()&&t.until-Date.now()<=600000&&
+      return sameDesktop(t.desktop,desktopStamp(dir))&&journal.phase==="ready"&&journal.sequence===t.sequence&&t.pid===process.pid&&t.until>Date.now()&&t.until-Date.now()<=600000&&
         fs.readFileSync(path.join(dir,"automatic.enabled"),"utf8")==="enabled";
     }catch{return false;}
   }
@@ -110,7 +110,13 @@ async function run() {
       shutdown();
     }else if(!checking&&Date.now()-lastCheck>=15000&&eligible()){
       checking=true;lastCheck=Date.now();
-      transport.drainForMaintenance(()=>app.maintenanceIdle(),()=>{
+      transport.drainForMaintenance(async()=>{
+        if(!await app.maintenanceIdle()||!eligible())return false;
+        const t=JSON.parse(fs.readFileSync(ticket,"utf8"));
+        if(!t.desktop)return true;
+        const current=await probeDesktop(dir,t.desktop);
+        return sameDesktop(t.desktop,current);
+      },()=>{
         if(!eligible())return false;
         process.exitCode=75;
         shutdown();
