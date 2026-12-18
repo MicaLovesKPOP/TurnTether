@@ -27,6 +27,9 @@ export function validateManifest(m){
       !m.components||Object.keys(m.components).sort().join()!=="android,relay,windows")throw Error("Invalid release manifest");
   for(const name of components){
     const c=capabilities(m.components[name],name);
+    if(c.desktopProtocols!==undefined&&(name!=="windows"||!Array.isArray(c.desktopProtocols)||
+      !c.desktopProtocols.length||c.desktopProtocols.length>16||new Set(c.desktopProtocols).size!==c.desktopProtocols.length||
+      c.desktopProtocols.some(v=>!Number.isSafeInteger(v)||v<1)))throw Error("Invalid Desktop protocols");
     if(compare(c.version,m.productVersion)>0)throw Error("Component newer than product release");
     if(!/^[a-f0-9]{64}$/.test(c.sha256||"")||!Number.isSafeInteger(c.bytes)||c.bytes<1||
         !/^v\d+\.\d+\.\d+(?:-(?:preview|nightly)(?:\.\d+)?)?$/.test(c.tag||"")||
