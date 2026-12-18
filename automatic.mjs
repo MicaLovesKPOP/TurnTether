@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {atomicJSON} from "./windows-update.mjs";
 const hour=3600000;
-export async function automatic({dir,c,windows,discover,offer,enabled,maintenance,clock=Date.now}){
+export async function automatic({dir,c,windows,discover,offer,enabled,maintenance,settings,clock=Date.now}){
   if(!await enabled())return {phase:"disabled"};
   const file=path.join(dir,"automatic-status.json");
   let state={nextCheck:0,failures:0};
@@ -35,6 +35,7 @@ export async function automatic({dir,c,windows,discover,offer,enabled,maintenanc
       return save("awaiting Android approval",{failures:0,retryAt:0});
     }
     if(next!=="windows")return save("waiting for idle");
+    if(settings!==false&&!windowRemaining(settings,clock()))return save("outside maintenance window");
     if(!await windows.canApply(next)){
       if(maintenance&&await maintenance())return save("waiting for quiet host");
       return save("waiting for idle");
@@ -75,10 +76,10 @@ export async function requestWindow({dir,c,settings,enabled,clock=Date.now}){
   if(await read("desktop.lock")!==null||await read("disable-watch")!==null)return false;
   const pid=Number(await read("host.lock"));
   if(!Number.isSafeInteger(pid)||pid<=0)return false;
-  return (await c.withNext(async next=>{
+  return (await c.withNext(async (next,sequence)=>{
     if(next.component!=="windows"||!next.descriptor.asset.endsWith(".ttwin")||!await enabled())return false;
     const until=clock()+windowRemaining(settings,clock());
-    await atomicJSON(path.join(dir,"maintenance.json"),{pid,until,sha256:next.descriptor.sha256});
+    await atomicJSON(path.join(dir,"maintenance.json"),{pid,sequence,until,sha256:next.descriptor.sha256});
     return true;
   }))===true;
 }
