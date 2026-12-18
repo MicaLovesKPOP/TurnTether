@@ -718,6 +718,7 @@ function connect(index = 0) {
     queuedOlder = true;
   }
   selected = index;
+  $("#upgrade").hidden=true;
   leaseVersion=0;syncBase=null;syncRevision=0;leaseRequested=null;
   const route = candidates[index];
   detach?.();
@@ -804,11 +805,21 @@ function connect(index = 0) {
   }
   if (route.url) {
     detach = privateSocket(sock, channel, ready, receive, failed, 6000, {
+      identity:()=>JSON.parse(Android.identity?.()||"null"),
       renew:()=>{
         leaseRequested=leaseVersion===1&&visible()&&!pending&&!waiting&&current?.id&&syncBase?.id===current.id?request:null;
         return leaseRequested;
       },
       heartbeat:probe=>{
+        const offer=probe.upgrade,button=$("#upgrade");
+        button.hidden=!offer||!Android.update||offer.until<=Date.now();
+        if(!button.hidden){
+          button.textContent="Update TurnTether to "+offer.version;
+          button.onclick=()=>{
+            if(sock!==ws||!online||pending||waiting||offer.until<=Date.now())return show("Wait for a private connection and finish pending requests.");
+            Android.update(JSON.stringify(offer));
+          };
+        }
         lastFrame=Date.now();
         if(leaseVersion===1&&visible()&&!pending&&!waiting&&current?.id&&
           ((!syncBase) || (leaseRequested&&leaseRequested===request&&!probe.renewed)))refresh();
