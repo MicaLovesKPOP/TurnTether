@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {automatic} from "./automatic.mjs";
+import {automatic,requestWindow,windowRemaining} from "./automatic.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {coordinator} from "./update-coordinator.mjs";
@@ -8,7 +8,7 @@ import {planUpdate} from "./release-contract.mjs";
 import {windowsHost,atomicJSON} from "./windows-update.mjs";
 import {binding} from "./update-peer.mjs";
 const [action,tag]=process.argv.slice(2);
-if(!["auto","check","stage","status","next","acknowledge","apply-windows","offer-android","rollback-windows"].includes(action))throw Error("Unknown update action");
+if(!["maintain","auto","check","stage","status","next","acknowledge","apply-windows","offer-android","rollback-windows"].includes(action))throw Error("Unknown update action");
 const dir=path.resolve("turntether-private");
 const read=async n=>JSON.parse(await fs.readFile(path.join(dir,n+".json"),"utf8"));
 const config=await read("update-config");
@@ -40,9 +40,20 @@ const offerAndroid=()=> c.withNext(async next=>{
   return {phase:"awaiting Android approval",until};
 });
 let result;
-if(action==="auto"){
   const enabled=async()=>await fs.readFile(path.join(dir,"automatic.enabled"),"utf8").catch(()=>"")==="enabled";
-  result=await automatic({dir,c,windows,enabled,offer:offerAndroid,discover:()=>discoverRelease(pinnedPublicKey,policy)});
+if(action==="maintain"){
+  const t=await read("maintenance");
+  await fs.unlink(path.join(dir,"maintenance.json"));
+  result=await c.applyNext({
+    canApply:async(n,d)=>n==="windows"&&d.asset.endsWith(".ttwin")&&t.sha256===d.sha256&&
+      t.until>Date.now()&&windowRemaining(config.maintenance,Date.now())>0&&await enabled()&&await windows.canApply(n),
+    apply:windows.apply
+  });
+  if(result.phase==="ready"&&result.plan.order[0]==="android"&&await enabled())await offerAndroid();
+}else if(action==="auto"){
+  if(await enabled())await c.cleanup(windows).catch(()=>console.warn("Maintenance cleanup deferred"));
+  result=await automatic({dir,c,windows,enabled,offer:offerAndroid,
+    maintenance:()=>requestWindow({dir,c,settings:config.maintenance,enabled}),discover:()=>discoverRelease(pinnedPublicKey,policy)});
 }
 else if(action==="check"||action==="stage"){
   const release=tag?await fetchSignedRelease(tag,pinnedPublicKey):await discoverRelease(pinnedPublicKey,policy);
