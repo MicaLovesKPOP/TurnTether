@@ -46,7 +46,9 @@ export async function prepareRelease(spec,privateKey,{artifactDir,previous}={}){
       components[name]=prior.components[name];
       continue;
     }
-    if(!c||Object.keys(c).sort().join()!=="asset,build,protocols,sourceCommit,version"||
+    const fields=name==="windows"&&c?.desktopProtocols!==undefined?
+      "asset,build,desktopProtocols,protocols,sourceCommit,version":"asset,build,protocols,sourceCommit,version";
+    if(!c||Object.keys(c).sort().join()!==fields||
       !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}$/.test(c.asset))throw Error("Invalid artifact specification");
     if(prior&&c.build<=prior.components[name].build)throw Error("New artifact requires a new component build");
     if(!artifactDir)throw Error("Artifact directory required");
