@@ -22,7 +22,7 @@ TurnTether lets you read Codex conversations on Android and reply from your phon
 | Choose a mobile client | [Compare options](#comparing-mobile-access-to-codex) |
 | Check what’s planned or out of scope | [Feature roadmap](ROADMAP.md) |
 | Reproduce the tests | [Lab guide](lab.md) |
-| Work on TurnTether | [Project rulebook](rulebook.md) · [Distribution and connectivity plan](distribution.md) (includes development-only automatic Windows updates, Android update approval and private synchronization) |
+| Work on TurnTether | [Project rulebook](rulebook.md) · [Distribution and connectivity plan](distribution.md) (includes development-only Windows maintenance windows and cleanup, Android update approval and private synchronization) |
 
 ## Tested behavior
 
