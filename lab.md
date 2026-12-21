@@ -165,3 +165,7 @@ On 17 December 2026, a test harness extracted the signed APK’s HTML and JavaSc
 - A fresh process matched the client request ID to exactly one saved user message in each test, verified the completed answer and found an empty queue.
 
 These checks cover the packaged interface and signed-in routing. Android WebView, the native Android bridge and physical networks still need testing together. Run `npm test` and `node ui-check.mjs "<path-to-Edge>"` for regression coverage without a signed-in send.
+
+### Windows compatibility on 21 December 2026
+
+Windows OpenAI.Codex 26.1215.5372.0 passed the isolated Desktop lab with `--desktop --send-test --shared-test`. Five turns matched and an independent conversation continued. The signed-in startup probe separately verified initialization, account binding and both listing methods without sending a prompt. Unit tests cover account mismatch, invalid responses, timeout and endpoint restrictions. These checks do not test a real reboot or guarantee compatibility with future packages.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Only supervise the phone process we start. Never restart Desktop or resend work.
-import {spawn} from "node:child_process";
+import {spawn,execFileSync} from "node:child_process";
 import {once} from "node:events";
 import fs from "node:fs";
 import path from "node:path";
@@ -21,7 +21,15 @@ try{
   const status=s=>fs.writeFileSync(file("host.status"),s);
   for(let n=0;n<5;n++){
     if(fs.existsSync(stop)||!key.equals(fs.readFileSync(file("pair.key"))))break;
-    const child=spawn(process.execPath,["host.mjs",process.argv[2],"--serve"],
+    let exe=process.argv[2];
+    if(process.platform==="win32" && (n>0||!fs.existsSync(exe))){
+      try{
+        const base=execFileSync("powershell.exe",["-NoProfile","-NonInteractive","-Command",
+          "(Get-AppxPackage OpenAI.Codex).InstallLocation"],{windowsHide:true,encoding:"utf8",timeout:10000}).trim();
+        if(path.isAbsolute(base))exe=path.join(base,"app","resources","codex.exe");
+      }catch{/* Retry the original package if it still exists. */}
+    }
+    const child=spawn(process.execPath,["host.mjs",exe,"--serve"],
       {windowsHide:true,stdio:["ignore","pipe","ignore"]});
     status("Starting phone host");
     child.stdout.on("data",chunk=>{
