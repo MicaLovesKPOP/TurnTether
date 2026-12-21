@@ -10,7 +10,7 @@ TurnTether lets you read Codex conversations on Android and reply from your phon
 - Choose a model and a supported thinking level for a new message. Recover unfinished drafts after switching apps.
 - Reply in an eligible completed thread, or start a new text chat. Use [Desktop Live](android.md#desktop-live) to steer a running turn or queue the next message. Independently launched Desktop turns stay view only while running. An open Desktop session may hold a lock or need to reload before showing phone replies.
 
-**Desktop Live** is optional on Windows with OpenAI.Codex 26.1212.5555.0. Launch with `Desktop-Live.cmd` after quitting Desktop. Look for **Live · steer or queue** on Android. Your paired phone can influence work with Desktop’s permissions. Keep approvals on the PC.
+**Desktop Live** is optional on Windows. The launcher checks the installed Codex engine and paired account at startup. Launch with `Desktop-Live.cmd` after quitting Desktop. If you enable TurnTether at login, disable Codex’s own startup entry to avoid a race. Look for **Live · steer or queue** on Android. Your paired phone can influence work with Desktop’s permissions. Keep approvals on the PC.
 
 **Before pairing**, read [what the relay sees and how to revoke access](android.md#stop-and-revoke). The pairing key grants access to saved conversations and the ability to submit prompts on your account. This is experimental software without an independent security audit.
 

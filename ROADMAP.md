@@ -80,7 +80,7 @@ See [connection order](android.md#connection-order) for configuration and [trans
 | Install and update | **Today** · Signed APK with matching source and setup guide. **Planned** · Guided upgrades. |
 | Start and stop | **Today** · One-click Desktop Live, optional login shortcut and separate phone stop command. **Planned** · PC status panel. |
 | Recover after failure | **Today** · Bounded phone-host restarts from the launcher. **Planned** · Restore Desktop subscriptions and reconcile delivery after an engine crash. |
-| Handle Desktop changes | **Today** · Pinned Windows package with ordinary launch fallback. **Planned** · Qualify additional versions. |
+| Handle Desktop changes | **Today** · Check the installed engine and account at startup, with ordinary launch fallback. **Planned** · Detect more protocol changes and recover from an independent Desktop relaunch. |
 | Diagnose problems | **Planned** · Show connection, host version, last sync and delivery state. Let users preview a redacted diagnostic report before sharing. |
 | Use the phone comfortably | **Today** · Black theme and touch controls. **Planned** · Test larger fonts, TalkBack, narrow screens and keyboard navigation. Keep frequent actions reachable during reconnects. |
 

@@ -171,3 +171,32 @@ test("a missing route cannot open a second writer or silently gain Desktop permi
   await send(independent.route);
   assert.deepEqual(calls,["desktop","independent"]);
 });
+
+import {checkEngine} from "./compat.mjs";
+test("probe checks the signed-in engine without submitting or resuming",async t=>{
+  const server=new WebSocketServer({host:"127.0.0.1",port:0});
+  await once(server,"listening");
+  t.after(()=>server.close());
+  const url="ws://127.0.0.1:"+server.address().port, token="a".repeat(64);
+  const identity=createHash("sha256").update(JSON.stringify(["u","w"])).digest("hex");
+  let behavior="ok";
+  const methods=[];
+  server.on("connection",(ws,req)=>{
+    assert.equal(req.headers.authorization,"Bearer "+token);
+    ws.on("message",raw=>{
+      const {id,method}=JSON.parse(raw);
+      methods.push(method);
+      if(!id||behavior==="hang")return;
+      const result=method==="initialize"?{userAgent:"future-build"}:
+        method==="account/read"?{userId:"u",account:{type:"chatgpt",workspaceName:"w"}}:
+        behavior==="bad"?{}:{data:[]};
+      ws.send(JSON.stringify({id,result}));
+    });
+  });
+  await checkEngine(url,token,identity);
+  assert.deepEqual(methods,["initialize","initialized","account/read","thread/loaded/list","thread/list"]);
+  await assert.rejects(checkEngine(url,token,"b".repeat(64)));
+  behavior="bad";await assert.rejects(checkEngine(url,token,identity));
+  behavior="hang";await assert.rejects(checkEngine(url,token,identity,120));
+  assert.throws(()=>checkEngine("ws://example.org:5555",token,identity));
+});
